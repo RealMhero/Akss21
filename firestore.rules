@@ -1,0 +1,159 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'aomhaha502022@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidVec2(v) {
+      return v is map && v.keys().hasAll(['x', 'z']) && v.keys().hasOnly(['x', 'z']) && v.x is number && v.z is number;
+    }
+
+    function isValidPlayerSpawn(v) {
+      return v is map && v.keys().hasAll(['x', 'z', 'yaw']) && v.keys().hasOnly(['x', 'z', 'yaw'])
+        && v.x is number && v.z is number && v.yaw is number;
+    }
+
+    function isValidBossSpawn(v) {
+      return v is map && v.keys().hasAll(['x', 'z', 'name', 'level']) && v.keys().hasOnly(['x', 'z', 'name', 'level'])
+        && v.x is number && v.z is number
+        && v.name is string && v.name.size() >= 1 && v.name.size() <= 64
+        && v.level is number && v.level >= 0 && v.level <= 50;
+    }
+
+    function isValidCastlePos(v) {
+      return v is map && v.keys().hasAll(['x', 'y', 'z']) && v.keys().hasOnly(['x', 'y', 'z'])
+        && v.x is number && v.y is number && v.z is number;
+    }
+
+    function isValidBiome(b) {
+      return b is string && b.size() >= 1 && b.size() <= 32
+        && b in ['village', 'heaven_forest', 'demon_cave', 'ghost_wasteland'];
+    }
+
+    function isValidWorldMap(data) {
+      return data.keys().hasAll([
+        'mapId', 'name', 'biome', 'version', 'playableRadius', 'terrainSize',
+        'playerSpawn', 'bossSpawn', 'shrineCenter', 'castlePos',
+        'portals', 'guardSpawns', 'landmarks',
+        'monsterSpawns', 'crystalCoords', 'treeCoords', 'rockCoords',
+        'updatedBy', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'mapId', 'name', 'biome', 'version', 'playableRadius', 'terrainSize',
+        'playerSpawn', 'bossSpawn', 'shrineCenter', 'castlePos',
+        'portals', 'guardSpawns', 'landmarks',
+        'monsterSpawns', 'crystalCoords', 'treeCoords', 'rockCoords',
+        'updatedBy', 'updatedAt'
+      ])
+      && isValidId(data.mapId) && data.mapId.size() <= 64
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+      && isValidBiome(data.biome)
+      && data.version is number && data.version >= 1 && data.version <= 10000
+      && data.playableRadius is number && data.playableRadius >= 20 && data.playableRadius <= 500
+      && data.terrainSize is number && data.terrainSize >= 60 && data.terrainSize <= 2000
+      && isValidPlayerSpawn(data.playerSpawn)
+      && isValidBossSpawn(data.bossSpawn)
+      && isValidVec2(data.shrineCenter)
+      && isValidCastlePos(data.castlePos)
+      && data.portals is list && data.portals.size() <= 8 && (data.portals.size() == 0 || data.portals[0] is map)
+      && data.guardSpawns is list && data.guardSpawns.size() <= 16 && (data.guardSpawns.size() == 0 || data.guardSpawns[0] is map)
+      && data.landmarks is list && data.landmarks.size() <= 24 && (data.landmarks.size() == 0 || data.landmarks[0] is map)
+      && data.monsterSpawns is list && data.monsterSpawns.size() <= 24 && (data.monsterSpawns.size() == 0 || data.monsterSpawns[0] is map)
+      && data.crystalCoords is list && data.crystalCoords.size() <= 24 && (data.crystalCoords.size() == 0 || data.crystalCoords[0] is map)
+      && data.treeCoords is list && data.treeCoords.size() <= 200 && (data.treeCoords.size() == 0 || data.treeCoords[0] is map)
+      && data.rockCoords is list && data.rockCoords.size() <= 80 && (data.rockCoords.size() == 0 || data.rockCoords[0] is map)
+      && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerSave(data) {
+      return data.keys().hasAll(['userId', 'level', 'exp', 'monstersSlain', 'manaHits', 'lastMapId', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'level', 'exp', 'monstersSlain', 'manaHits', 'lastMapId', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.level is number && data.level >= 1 && data.level <= 50
+        && data.exp is number && data.exp >= 0 && data.exp <= 10000000
+        && data.monstersSlain is number && data.monstersSlain >= 0 && data.monstersSlain <= 10000000
+        && data.manaHits is number && data.manaHits >= 0 && data.manaHits <= 10000000
+        && isValidId(data.lastMapId) && data.lastMapId.size() <= 64
+        && data.updatedAt is timestamp;
+    }
+
+    match /worldMaps/{mapId} {
+      allow get: if isValidId(mapId);
+      allow create: if isAdmin()
+        && isValidId(mapId)
+        && isValidWorldMap(incoming())
+        && incoming().mapId == mapId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(mapId)
+        && isValidWorldMap(incoming())
+        && incoming().mapId == existing().mapId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'biome', 'version', 'playableRadius', 'terrainSize',
+          'playerSpawn', 'bossSpawn', 'shrineCenter', 'castlePos',
+          'portals', 'guardSpawns', 'landmarks',
+          'monsterSpawns', 'crystalCoords', 'treeCoords', 'rockCoords',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(mapId);
+    }
+
+    match /playerSaves/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPlayerSave(incoming())
+        && incoming().userId == userId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && (isOwner(userId) || isAdmin())
+        && isValidPlayerSave(incoming())
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'level', 'exp', 'monstersSlain', 'manaHits', 'lastMapId', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow write: if false;
+    }
+  }
+}

@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "WorldMap": {
+      "title": "WorldMap",
+      "description": "Preloadable 3D realm map geometry, biome, portals, guards, landmarks, spawn coordinates, crystals, trees, and rocks stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "mapId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "biome": {
+          "type": "string",
+          "enum": ["village", "heaven_forest", "demon_cave", "ghost_wasteland"],
+          "maxLength": 32
+        },
+        "version": {
+          "type": "number"
+        },
+        "playableRadius": {
+          "type": "number"
+        },
+        "terrainSize": {
+          "type": "number"
+        },
+        "playerSpawn": {
+          "type": "object"
+        },
+        "bossSpawn": {
+          "type": "object"
+        },
+        "shrineCenter": {
+          "type": "object"
+        },
+        "castlePos": {
+          "type": "object"
+        },
+        "portals": {
+          "type": "array"
+        },
+        "guardSpawns": {
+          "type": "array"
+        },
+        "landmarks": {
+          "type": "array"
+        },
+        "monsterSpawns": {
+          "type": "array"
+        },
+        "crystalCoords": {
+          "type": "array"
+        },
+        "treeCoords": {
+          "type": "array"
+        },
+        "rockCoords": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "mapId",
+        "name",
+        "biome",
+        "version",
+        "playableRadius",
+        "terrainSize",
+        "playerSpawn",
+        "bossSpawn",
+        "shrineCenter",
+        "castlePos",
+        "portals",
+        "guardSpawns",
+        "landmarks",
+        "monsterSpawns",
+        "crystalCoords",
+        "treeCoords",
+        "rockCoords",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "PlayerSave": {
+      "title": "PlayerSave",
+      "description": "Authenticated player progression snapshot capped at Lv.50 without PII.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "level": {
+          "type": "number"
+        },
+        "exp": {
+          "type": "number"
+        },
+        "monstersSlain": {
+          "type": "number"
+        },
+        "manaHits": {
+          "type": "number"
+        },
+        "lastMapId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "level",
+        "exp",
+        "monstersSlain",
+        "manaHits",
+        "lastMapId",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted map administrator registry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 32
+        }
+      },
+      "required": ["uid", "role"]
+    }
+  },
+  "firestore": {
+    "/worldMaps/{mapId}": {
+      "schema": { "$ref": "#/entities/WorldMap" },
+      "description": "Publicly readable 3D map definitions; admin-only writes for publishing or updating map layouts."
+    },
+    "/playerSaves/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerSave" },
+      "description": "Per-player combat progress synced by verified owner."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role lookup records."
+    }
+  }
+}
