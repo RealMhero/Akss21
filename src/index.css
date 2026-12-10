@@ -15,6 +15,14 @@
     font-family: "Plus Jakarta Sans", "Noto Sans Thai", system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
   }
+
+  input,
+  textarea,
+  select {
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: manipulation;
+  }
 }
 
 .hud-safe-pad {
@@ -99,7 +107,7 @@
 .knight-btn {
   position: relative;
   overflow: hidden;
-  touch-action: none;
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   will-change: transform;
@@ -130,7 +138,7 @@
 }
 
 .knight-btn:active {
-  transform: scale(0.92);
+  transform: scale(0.95);
 }
 
 @media (prefers-reduced-motion: reduce) {

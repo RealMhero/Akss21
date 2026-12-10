@@ -37,6 +37,45 @@ function getGuardLabelTexture(label: string): THREE.CanvasTexture {
   return tex;
 }
 
+function createHeaterShieldGeometry(): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.34);
+  shape.bezierCurveTo(-0.22, -0.22, -0.25, 0.04, -0.23, 0.26);
+  shape.lineTo(0, 0.3);
+  shape.lineTo(0.23, 0.26);
+  shape.bezierCurveTo(0.25, 0.04, 0.22, -0.22, 0, -0.34);
+  shape.closePath();
+
+  return new THREE.ExtrudeGeometry(shape, {
+    depth: 0.036,
+    bevelEnabled: true,
+    bevelThickness: 0.012,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+    curveSegments: 10,
+  });
+}
+
+function createHalberdBladeGeometry(): THREE.ExtrudeGeometry {
+  const blade = new THREE.Shape();
+  blade.moveTo(0, 0.08);
+  blade.quadraticCurveTo(0.22, 0.16, 0.24, 0.0);
+  blade.quadraticCurveTo(0.22, -0.16, 0, -0.09);
+  blade.lineTo(-0.08, -0.04);
+  blade.lineTo(-0.19, -0.09); // dorsal fluke hook
+  blade.lineTo(-0.12, 0.02);
+  blade.lineTo(0, 0.08);
+  blade.closePath();
+
+  return new THREE.ExtrudeGeometry(blade, {
+    depth: 0.016,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.005,
+    bevelSegments: 1,
+  });
+}
+
 export class VillageGuard {
   public readonly group = new THREE.Group();
   public readonly position = new THREE.Vector3();
@@ -46,13 +85,22 @@ export class VillageGuard {
   private patrolAngle: number;
   private patrolSpeed: number;
   private yaw = 0;
+  private idleScanTimer = 0;
 
+  // Realistic Knight Skeletal Joint Hierarchy
   private pelvis = new THREE.Group();
-  private leftLeg = new THREE.Group();
-  private rightLeg = new THREE.Group();
-  private leftArm = new THREE.Group();
-  private rightArm = new THREE.Group();
+  private waist = new THREE.Group();
+  private chest = new THREE.Group();
   private head = new THREE.Group();
+  private leftShoulder = new THREE.Group();
+  private leftElbow = new THREE.Group();
+  private rightShoulder = new THREE.Group();
+  private rightElbow = new THREE.Group();
+  private leftHip = new THREE.Group();
+  private leftKnee = new THREE.Group();
+  private rightHip = new THREE.Group();
+  private rightKnee = new THREE.Group();
+  private capePivot = new THREE.Group();
   private disposables: Array<{ dispose: () => void }> = [];
 
   constructor(def: GuardSpawnDef, textures: ProceduralTexturePack, seedIndex: number) {
@@ -73,134 +121,315 @@ export class VillageGuard {
       return d;
     };
 
+    // High-contrast Knight PBR Materials
     const steelMat = track(
       new THREE.MeshStandardMaterial({
         map: textures.armorSteel,
-        color: 0xcbd5e1,
-        roughness: 0.34,
-        metalness: 0.82,
+        color: 0xd8e1ec,
+        roughness: 0.28,
+        metalness: 0.86,
+      }),
+    );
+    const darkMailMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.52,
+        metalness: 0.72,
       }),
     );
     const goldMat = track(
       new THREE.MeshStandardMaterial({
         color: 0xeab308,
-        roughness: 0.32,
-        metalness: 0.85,
+        roughness: 0.28,
+        metalness: 0.88,
       }),
     );
     const tunicMat = track(
       new THREE.MeshStandardMaterial({
-        color: 0x1d4ed8,
+        color: 0x1e40af,
         roughness: 0.78,
+      }),
+    );
+    const leatherMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x452719,
+        roughness: 0.82,
+      }),
+    );
+    const visorGapMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.9,
       }),
     );
     const skinMat = track(
       new THREE.MeshStandardMaterial({
-        color: 0xe8be9e,
-        roughness: 0.68,
+        color: 0xe4b898,
+        roughness: 0.65,
       }),
     );
     const woodMat = track(
       new THREE.MeshStandardMaterial({
         map: textures.barkColor,
-        color: 0x6b4423,
-        roughness: 0.86,
+        color: 0x5c3a21,
+        roughness: 0.84,
       }),
     );
     const plumeMat = track(
       new THREE.MeshStandardMaterial({
         color: 0xdc2626,
-        roughness: 0.65,
+        roughness: 0.62,
       }),
     );
 
-    const shadowGeo = track(new THREE.PlaneGeometry(1.15, 1.15));
+    // Contact Shadow
+    const shadowGeo = track(new THREE.PlaneGeometry(1.2, 1.2));
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = track(
       new THREE.MeshBasicMaterial({
         map: textures.contactShadow,
         transparent: true,
         depthWrite: false,
-        opacity: 0.48,
+        opacity: 0.5,
       }),
     );
     const shadow = new THREE.Mesh(shadowGeo, shadowMat);
     shadow.position.y = 0.03;
     this.group.add(shadow);
 
-    this.pelvis.position.y = 0.92;
+    // 1. Pelvis / Hip Tassets / Royal Surcoat Skirt (center at standing hip height 0.90m)
+    this.pelvis.position.y = 0.90;
     this.group.add(this.pelvis);
 
-    // Torso Cuirass & Royal Blue Surcoat
-    const torso = new THREE.Mesh(track(new THREE.CylinderGeometry(0.22, 0.19, 0.54, 10)), steelMat);
-    torso.position.y = 0.28;
-    torso.castShadow = true;
-    const surcoat = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.38, 0.25)), tunicMat);
-    surcoat.position.set(0, 0.14, 0);
-    const belt = new THREE.Mesh(track(new THREE.CylinderGeometry(0.205, 0.205, 0.06, 10)), goldMat);
-    belt.position.y = 0.04;
-    this.pelvis.add(torso, surcoat, belt);
+    const pelvisCore = new THREE.Mesh(track(new THREE.CylinderGeometry(0.185, 0.165, 0.18, 12)), darkMailMat);
+    pelvisCore.castShadow = true;
 
-    // Pauldrons
+    const belt = new THREE.Mesh(track(new THREE.CylinderGeometry(0.198, 0.2, 0.06, 12)), leatherMat);
+    belt.position.y = 0.07;
+    const beltBuckle = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 0.075, 0.04)), goldMat);
+    beltBuckle.position.set(0, 0.07, 0.19);
+
+    // Front & Back Royal Blue Tabard Skirts + Side Steel Tassets
+    const frontSkirt = new THREE.Mesh(track(new THREE.BoxGeometry(0.22, 0.3, 0.035)), tunicMat);
+    frontSkirt.position.set(0, -0.1, 0.175);
+    frontSkirt.rotation.x = -0.08;
+    const backSkirt = new THREE.Mesh(track(new THREE.BoxGeometry(0.25, 0.34, 0.035)), tunicMat);
+    backSkirt.position.set(0, -0.11, -0.175);
+    backSkirt.rotation.x = 0.08;
+
     for (const side of [-1, 1]) {
-      const pauldron = new THREE.Mesh(track(new THREE.SphereGeometry(0.11, 10, 8)), steelMat);
-      pauldron.position.set(side * 0.26, 0.5, 0);
-      this.pelvis.add(pauldron);
+      const tasset = new THREE.Mesh(track(new THREE.BoxGeometry(0.045, 0.22, 0.2)), steelMat);
+      tasset.position.set(side * 0.2, -0.08, 0);
+      tasset.rotation.z = side * -0.16;
+      tasset.castShadow = true;
+      this.pelvis.add(tasset);
     }
 
-    // Head & Plumed Guard Helmet
-    this.head.position.set(0, 0.62, 0);
-    this.pelvis.add(this.head);
-    const face = new THREE.Mesh(track(new THREE.SphereGeometry(0.135, 12, 10)), skinMat);
-    face.position.y = 0.09;
-    const helm = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.15, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+    // Side Sword Scabbard on left hip
+    const scabbard = new THREE.Mesh(track(new THREE.BoxGeometry(0.045, 0.56, 0.06)), leatherMat);
+    scabbard.position.set(-0.22, -0.14, -0.06);
+    scabbard.rotation.x = 0.48;
+    scabbard.rotation.z = 0.12;
+    const hilt = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.035, 0.04)), goldMat);
+    hilt.position.set(-0.23, 0.12, 0.08);
+    hilt.rotation.x = 0.48;
+    this.pelvis.add(pelvisCore, belt, beltBuckle, frontSkirt, backSkirt, scabbard, hilt);
+
+    // 2. Articulated Waist -> Sculpted Knight Cuirass Chest & Royal Mantle
+    this.waist.position.y = 0.11;
+    this.pelvis.add(this.waist);
+
+    const abdomen = new THREE.Mesh(track(new THREE.CylinderGeometry(0.185, 0.168, 0.19, 12)), darkMailMat);
+    abdomen.position.y = 0.06;
+    this.waist.add(abdomen);
+
+    this.chest.position.y = 0.14;
+    this.waist.add(this.chest);
+
+    const cuirass = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.18, 0.38, 12)), steelMat);
+    cuirass.position.y = 0.18;
+    cuirass.scale.set(1.06, 1.0, 0.84);
+    cuirass.castShadow = true;
+
+    const chestTrim = new THREE.Mesh(track(new THREE.BoxGeometry(0.22, 0.32, 0.34)), tunicMat);
+    chestTrim.position.set(0, 0.17, 0.02);
+    const chestCrossV = new THREE.Mesh(track(new THREE.BoxGeometry(0.035, 0.22, 0.02)), goldMat);
+    chestCrossV.position.set(0, 0.2, 0.195);
+    const chestCrossH = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.035, 0.02)), goldMat);
+    chestCrossH.position.set(0, 0.24, 0.195);
+
+    const gorget = new THREE.Mesh(track(new THREE.CylinderGeometry(0.14, 0.185, 0.11, 12)), steelMat);
+    gorget.position.y = 0.39;
+
+    this.capePivot.position.set(0, 0.37, -0.16);
+    const capeMesh = new THREE.Mesh(track(new THREE.BoxGeometry(0.42, 0.68, 0.025)), tunicMat);
+    capeMesh.position.set(0, -0.34, -0.02);
+    capeMesh.rotation.x = 0.12;
+    capeMesh.castShadow = true;
+    this.capePivot.add(capeMesh);
+
+    this.chest.add(cuirass, chestTrim, chestCrossV, chestCrossH, gorget, this.capePivot);
+
+    // 3. Neck & Realistic Knight Barbute Helmet + Aventail + Plume
+    this.head.position.set(0, 0.44, 0);
+    this.chest.add(this.head);
+
+    const aventail = new THREE.Mesh(track(new THREE.CylinderGeometry(0.115, 0.145, 0.12, 12)), darkMailMat);
+    aventail.position.y = 0.04;
+    const faceBase = new THREE.Mesh(track(new THREE.SphereGeometry(0.115, 12, 10)), skinMat);
+    faceBase.position.y = 0.14;
+    const visorShadow = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.08, 0.08)), visorGapMat);
+    visorShadow.position.set(0, 0.145, 0.085);
+
+    // Sculpted Barbute Steel Dome + Swept Rear Neck Guard + Cheek Plates
+    const helmDome = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.15, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62)),
       steelMat,
     );
-    helm.position.y = 0.115;
-    const brim = new THREE.Mesh(track(new THREE.CylinderGeometry(0.165, 0.17, 0.04, 12)), goldMat);
-    brim.position.y = 0.12;
-    const plume = new THREE.Mesh(track(new THREE.ConeGeometry(0.055, 0.22, 7)), plumeMat);
-    plume.rotation.x = -0.35;
-    plume.position.set(0, 0.31, -0.04);
-    this.head.add(face, helm, brim, plume);
+    helmDome.position.y = 0.155;
+    helmDome.castShadow = true;
 
-    // Left Arm + Royal Kite Shield
-    this.leftArm.position.set(-0.27, 0.48, 0);
-    this.pelvis.add(this.leftArm);
-    const lArmMesh = new THREE.Mesh(track(new THREE.CylinderGeometry(0.055, 0.048, 0.48, 8)), steelMat);
-    lArmMesh.position.y = -0.22;
-    const shield = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.56, 0.42)), tunicMat);
-    shield.position.set(-0.07, -0.26, 0.1);
-    const shieldTrim = new THREE.Mesh(track(new THREE.BoxGeometry(0.075, 0.38, 0.24)), goldMat);
-    shieldTrim.position.set(-0.075, -0.26, 0.1);
-    this.leftArm.add(lArmMesh, shield, shieldTrim);
+    const neckTail = new THREE.Mesh(track(new THREE.CylinderGeometry(0.145, 0.175, 0.14, 10, 1, false, Math.PI * 0.55, Math.PI * 0.9)), steelMat);
+    neckTail.position.set(0, 0.09, -0.02);
 
-    // Right Arm + Guard Halberd Spear
-    this.rightArm.position.set(0.27, 0.48, 0);
-    this.pelvis.add(this.rightArm);
-    const rArmMesh = new THREE.Mesh(track(new THREE.CylinderGeometry(0.055, 0.048, 0.48, 8)), steelMat);
-    rArmMesh.position.y = -0.22;
-    const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.024, 0.026, 2.05, 8)), woodMat);
-    shaft.position.set(0.04, 0.18, 0.22);
-    shaft.rotation.x = 0.18;
-    const spearHead = new THREE.Mesh(track(new THREE.ConeGeometry(0.075, 0.34, 4)), steelMat);
-    spearHead.position.set(0.04, 1.26, 0.42);
-    spearHead.rotation.x = 0.18;
-    this.rightArm.add(rArmMesh, shaft, spearHead);
+    for (const side of [-1, 1]) {
+      const cheek = new THREE.Mesh(track(new THREE.BoxGeometry(0.055, 0.13, 0.13)), steelMat);
+      cheek.position.set(side * 0.1, 0.105, 0.045);
+      cheek.rotation.y = side * -0.25;
+      this.head.add(cheek);
+    }
 
-    // Armored Legs
-    const legGeo = track(new THREE.CylinderGeometry(0.075, 0.058, 0.72, 8));
-    this.leftLeg.position.set(-0.11, -0.02, 0);
-    const lLegMesh = new THREE.Mesh(legGeo, steelMat);
-    lLegMesh.position.y = -0.36;
-    this.leftLeg.add(lLegMesh);
+    const browBand = new THREE.Mesh(track(new THREE.CylinderGeometry(0.156, 0.16, 0.032, 14)), goldMat);
+    browBand.position.y = 0.165;
 
-    this.rightLeg.position.set(0.11, -0.02, 0);
-    const rLegMesh = new THREE.Mesh(legGeo, steelMat);
-    rLegMesh.position.y = -0.36;
-    this.rightLeg.add(rLegMesh);
-    this.pelvis.add(this.leftLeg, this.rightLeg);
+    // Arching Knight Plume Crest
+    const crestHolder = new THREE.Mesh(track(new THREE.BoxGeometry(0.04, 0.06, 0.18)), goldMat);
+    crestHolder.position.set(0, 0.31, -0.02);
+    const plumeBody = new THREE.Mesh(track(new THREE.ConeGeometry(0.058, 0.26, 8)), plumeMat);
+    plumeBody.rotation.x = -0.58;
+    plumeBody.position.set(0, 0.37, -0.1);
+    const plumeTail = new THREE.Mesh(track(new THREE.ConeGeometry(0.045, 0.22, 8)), plumeMat);
+    plumeTail.rotation.x = -1.15;
+    plumeTail.position.set(0, 0.29, -0.21);
+
+    this.head.add(aventail, faceBase, visorShadow, helmDome, neckTail, browBand, crestHolder, plumeBody, plumeTail);
+
+    // 4. Articulated Left Arm (Pauldron -> Upper Arm -> Elbow -> Gauntlet -> Beveled Heater Shield)
+    this.leftShoulder.position.set(-0.27, 0.33, 0);
+    this.chest.add(this.leftShoulder);
+
+    const lPauldron = new THREE.Mesh(track(new THREE.SphereGeometry(0.115, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65)), steelMat);
+    lPauldron.rotation.z = 0.35;
+    lPauldron.castShadow = true;
+    const lUpperArm = new THREE.Mesh(track(new THREE.CylinderGeometry(0.056, 0.048, 0.25, 8)), darkMailMat);
+    lUpperArm.position.y = -0.13;
+    const lRerebrace = new THREE.Mesh(track(new THREE.CylinderGeometry(0.062, 0.055, 0.16, 8)), steelMat);
+    lRerebrace.position.y = -0.12;
+    this.leftShoulder.add(lPauldron, lUpperArm, lRerebrace);
+
+    this.leftElbow.position.set(0, -0.25, 0);
+    this.leftShoulder.add(this.leftElbow);
+    const lCouter = new THREE.Mesh(track(new THREE.SphereGeometry(0.058, 8, 8)), steelMat);
+    const lVambrace = new THREE.Mesh(track(new THREE.CylinderGeometry(0.054, 0.046, 0.24, 8)), steelMat);
+    lVambrace.position.y = -0.12;
+    const lGauntlet = new THREE.Mesh(track(new THREE.BoxGeometry(0.075, 0.09, 0.08)), steelMat);
+    lGauntlet.position.y = -0.26;
+
+    // Royal Heraldic Heater Shield mounted cleanly on forearm
+    const shieldGroup = new THREE.Group();
+    shieldGroup.position.set(-0.075, -0.12, 0.14);
+    shieldGroup.rotation.y = -0.52;
+    const shieldGeo = track(createHeaterShieldGeometry());
+    const shieldBody = new THREE.Mesh(shieldGeo, tunicMat);
+    shieldBody.castShadow = true;
+    const shieldRim = new THREE.Mesh(shieldGeo, steelMat);
+    shieldRim.scale.set(1.07, 1.05, 0.72);
+    shieldRim.position.z = -0.005;
+    const shieldCrossV = new THREE.Mesh(track(new THREE.BoxGeometry(0.05, 0.44, 0.02)), goldMat);
+    shieldCrossV.position.set(0, 0.0, 0.045);
+    const shieldCrossH = new THREE.Mesh(track(new THREE.BoxGeometry(0.3, 0.05, 0.02)), goldMat);
+    shieldCrossH.position.set(0, 0.08, 0.045);
+    const shieldBoss = new THREE.Mesh(track(new THREE.SphereGeometry(0.055, 10, 8)), goldMat);
+    shieldBoss.position.set(0, 0.08, 0.055);
+    shieldGroup.add(shieldRim, shieldBody, shieldCrossV, shieldCrossH, shieldBoss);
+    this.leftElbow.add(lCouter, lVambrace, lGauntlet, shieldGroup);
+
+    // 5. Articulated Right Arm (Pauldron -> Upper Arm -> Elbow -> Gauntlet -> Detailed Medieval Halberd)
+    this.rightShoulder.position.set(0.27, 0.33, 0);
+    this.chest.add(this.rightShoulder);
+
+    const rPauldron = new THREE.Mesh(track(new THREE.SphereGeometry(0.115, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65)), steelMat);
+    rPauldron.rotation.z = -0.35;
+    rPauldron.castShadow = true;
+    const rUpperArm = new THREE.Mesh(track(new THREE.CylinderGeometry(0.056, 0.048, 0.25, 8)), darkMailMat);
+    rUpperArm.position.y = -0.13;
+    const rRerebrace = new THREE.Mesh(track(new THREE.CylinderGeometry(0.062, 0.055, 0.16, 8)), steelMat);
+    rRerebrace.position.y = -0.12;
+    this.rightShoulder.add(rPauldron, rUpperArm, rRerebrace);
+
+    this.rightElbow.position.set(0, -0.25, 0);
+    this.rightShoulder.add(this.rightElbow);
+    const rCouter = new THREE.Mesh(track(new THREE.SphereGeometry(0.058, 8, 8)), steelMat);
+    const rVambrace = new THREE.Mesh(track(new THREE.CylinderGeometry(0.054, 0.046, 0.24, 8)), steelMat);
+    rVambrace.position.y = -0.12;
+    const rGauntlet = new THREE.Mesh(track(new THREE.BoxGeometry(0.075, 0.09, 0.08)), steelMat);
+    rGauntlet.position.y = -0.26;
+
+    // Halberd Polearm held cleanly in gauntleted grip
+    const halberd = new THREE.Group();
+    halberd.position.set(0.02, -0.24, 0.06);
+    halberd.rotation.x = 0.26;
+    const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.024, 2.08, 8)), woodMat);
+    shaft.position.y = 0.32;
+    shaft.castShadow = true;
+    const buttCap = new THREE.Mesh(track(new THREE.ConeGeometry(0.028, 0.12, 6)), steelMat);
+    buttCap.rotation.x = Math.PI;
+    buttCap.position.y = -0.75;
+    const collar = new THREE.Mesh(track(new THREE.CylinderGeometry(0.034, 0.034, 0.14, 8)), goldMat);
+    collar.position.y = 1.24;
+    const axeBlade = new THREE.Mesh(track(createHalberdBladeGeometry()), steelMat);
+    axeBlade.position.set(0.01, 1.38, -0.01);
+    axeBlade.rotation.y = Math.PI * 0.5;
+    axeBlade.castShadow = true;
+    const topSpike = new THREE.Mesh(track(new THREE.ConeGeometry(0.042, 0.36, 4)), steelMat);
+    topSpike.position.y = 1.62;
+    halberd.add(shaft, buttCap, collar, axeBlade, topSpike);
+    this.rightElbow.add(rCouter, rVambrace, rGauntlet, halberd);
+
+    // 6. Articulated Legs (Hip -> Thigh Cuisse -> Knee Poleyn -> Greave -> Sabaton Boot)
+    const buildLeg = (hipGroup: THREE.Group, kneeGroup: THREE.Group, xOffset: number) => {
+      hipGroup.position.set(xOffset, -0.02, 0);
+      this.pelvis.add(hipGroup);
+
+      const cuisse = new THREE.Mesh(track(new THREE.CylinderGeometry(0.082, 0.066, 0.38, 8)), steelMat);
+      cuisse.position.y = -0.19;
+      cuisse.castShadow = true;
+      hipGroup.add(cuisse);
+
+      kneeGroup.position.set(0, -0.38, 0);
+      hipGroup.add(kneeGroup);
+
+      const poleyn = new THREE.Mesh(track(new THREE.SphereGeometry(0.068, 8, 8)), steelMat);
+      poleyn.position.z = 0.025;
+      const greave = new THREE.Mesh(track(new THREE.CylinderGeometry(0.065, 0.052, 0.4, 8)), steelMat);
+      greave.position.y = -0.21;
+      greave.castShadow = true;
+      const sabaton = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.09, 0.22)), steelMat);
+      sabaton.position.set(0, -0.445, 0.055);
+      sabaton.castShadow = true;
+      const bootRim = new THREE.Mesh(track(new THREE.BoxGeometry(0.115, 0.03, 0.23)), darkMailMat);
+      bootRim.position.set(0, -0.48, 0.055);
+      kneeGroup.add(poleyn, greave, sabaton, bootRim);
+    };
+
+    buildLeg(this.leftHip, this.leftKnee, -0.115);
+    buildLeg(this.rightHip, this.rightKnee, 0.115);
+
+    // Guard Alert Pose Base Angles
+    this.leftShoulder.rotation.set(-0.28, 0, 0.14);
+    this.leftElbow.rotation.set(-0.55, 0.28, 0);
+    this.rightShoulder.rotation.set(-0.32, 0, -0.12);
+    this.rightElbow.rotation.set(-0.62, 0, 0);
 
     // Overhead Guard Tag
     const tagMat = track(
@@ -211,7 +440,7 @@ export class VillageGuard {
       }),
     );
     const tag = new THREE.Sprite(tagMat);
-    tag.position.set(0, 2.32, 0);
+    tag.position.set(0, 2.38, 0);
     tag.scale.set(1.65, 0.42, 1);
     this.group.add(tag);
   }
@@ -222,6 +451,7 @@ export class VillageGuard {
     getSurfaceHeight: (x: number, z: number, currentFootY?: number) => number,
   ): void {
     this.patrolAngle += this.patrolSpeed * dt;
+    this.idleScanTimer += dt;
     const targetX = this.homeX + Math.cos(this.patrolAngle) * this.patrolRadius;
     const targetZ = this.homeZ + Math.sin(this.patrolAngle) * this.patrolRadius;
 
@@ -229,7 +459,7 @@ export class VillageGuard {
     const dz = targetZ - this.position.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.002) {
-      const moveSpeed = 2.05;
+      const moveSpeed = 2.1;
       const step = Math.min(dist, moveSpeed * dt);
       this.position.x += (dx / dist) * step;
       this.position.z += (dz / dist) * step;
@@ -253,13 +483,28 @@ export class VillageGuard {
     this.group.position.copy(this.position);
     this.group.rotation.y = this.yaw;
 
-    const walkCycle = this.patrolAngle * 9.5;
-    const swing = Math.sin(walkCycle) * 0.42;
-    this.leftLeg.rotation.x = swing;
-    this.rightLeg.rotation.x = -swing;
-    this.leftArm.rotation.x = -swing * 0.45 - 0.15;
-    this.rightArm.rotation.x = swing * 0.25;
-    this.pelvis.position.y = 0.92 + Math.abs(Math.cos(walkCycle)) * 0.035;
+    // Articulated Multi-Joint Knight Patrol Gait
+    const walkCycle = Math.abs(this.patrolAngle) * 10.5;
+    const stride = Math.sin(walkCycle);
+    const liftL = Math.max(0, -Math.cos(walkCycle));
+    const liftR = Math.max(0, Math.cos(walkCycle));
+
+    this.leftHip.rotation.x = stride * 0.44;
+    this.leftKnee.rotation.x = liftL * 0.56 + 0.06;
+    this.rightHip.rotation.x = -stride * 0.44;
+    this.rightKnee.rotation.x = liftR * 0.56 + 0.06;
+
+    // Subtle counter-twist in waist/chest, shield brace & halberd cadence
+    this.waist.rotation.y = -stride * 0.07;
+    this.chest.rotation.x = 0.04;
+    this.leftShoulder.rotation.x = -0.3 - stride * 0.22;
+    this.leftElbow.rotation.x = -0.58 - liftR * 0.1;
+    this.rightShoulder.rotation.x = -0.34 + stride * 0.16;
+    this.rightElbow.rotation.x = -0.62 - liftL * 0.08;
+    this.capePivot.rotation.x = 0.12 + Math.abs(stride) * 0.14;
+    this.head.rotation.y = Math.sin(this.idleScanTimer * 0.9) * 0.18;
+
+    this.pelvis.position.y = 0.895 + Math.abs(Math.cos(walkCycle)) * 0.032;
   }
 
   public dispose(): void {

@@ -1,17 +1,13 @@
 import React, { useEffect } from 'react';
 import {
+  Home,
   Maximize2,
   Minimize2,
-  Moon,
-  RotateCcw,
-  Shield,
-  Sun,
   Volume2,
   VolumeX,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { AtmosphereMode } from '../../game/GameEngine';
 import { FPS_OPTIONS, type GameSettings, type QualityLevel } from '../../game/settings';
 import { OrnateModalFrame } from './OrnateModalFrame';
 
@@ -23,8 +19,6 @@ const QUALITY_OPTIONS: ReadonlyArray<{ id: QualityLevel; label: string }> = [
 
 interface SettingsModalProps {
   zoomMultiplier: number;
-  atmosphere: AtmosphereMode;
-  armorEquipped: boolean;
   muted: boolean;
   isFullscreen: boolean;
   settings: GameSettings;
@@ -32,17 +26,13 @@ interface SettingsModalProps {
   onSettingsChange: (next: GameSettings) => void;
   onZoomStep: (delta: number) => void;
   onSetZoom: (mult: number) => void;
-  onAtmosphereChange: (mode: AtmosphereMode) => void;
-  onToggleArmor: () => void;
   onToggleMute: () => void;
-  onResetPosition: () => void;
   onToggleFullscreen: () => void;
+  onReturnHome: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   zoomMultiplier,
-  atmosphere,
-  armorEquipped,
   muted,
   isFullscreen,
   settings,
@@ -50,11 +40,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
   onSettingsChange,
   onZoomStep,
   onSetZoom,
-  onAtmosphereChange,
-  onToggleArmor,
   onToggleMute,
-  onResetPosition,
   onToggleFullscreen,
+  onReturnHome,
 }) => {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -90,9 +78,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
           headingId="settings-heading"
           onClose={onClose}
           className="w-full"
+          bodyClassName="max-h-[72dvh] overflow-y-auto"
         >
           <div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 sm:grid-cols-2">
-            {/* Left Column: Camera, Quick Toggles & Quality */}
+            {/* Left Column: Camera, Sound/Fullscreen & Quality */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-amber-200">มุมกล้อง (ซูม ×5)</span>
@@ -124,39 +113,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                 </div>
               </div>
 
-              <div className="grid grid-cols-5 gap-1">
-                <button
-                  type="button"
-                  onClick={() => onAtmosphereChange(atmosphere === 'day' ? 'twilight' : 'day')}
-                  className={`knight-btn flex flex-col items-center justify-center gap-0.5 rounded-md border py-1.5 text-[10px] font-semibold ${
-                    atmosphere === 'twilight'
-                      ? 'border-sky-300/70 bg-sky-500/20 text-sky-200'
-                      : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
-                  }`}
-                >
-                  {atmosphere === 'day' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                  <span>{atmosphere === 'day' ? 'กลางวัน' : 'พลบค่ำ'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onToggleArmor}
-                  aria-pressed={armorEquipped}
-                  className={`knight-btn flex flex-col items-center justify-center gap-0.5 rounded-md border py-1.5 text-[10px] font-semibold ${
-                    armorEquipped
-                      ? 'border-amber-300/75 bg-amber-400/20 text-amber-100'
-                      : 'border-amber-500/25 bg-black/40 text-stone-400'
-                  }`}
-                >
-                  <Shield className="h-3.5 w-3.5" />
-                  <span>เกราะ</span>
-                </button>
-
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={onToggleMute}
                   aria-pressed={!muted}
-                  className={`knight-btn flex flex-col items-center justify-center gap-0.5 rounded-md border py-1.5 text-[10px] font-semibold ${
+                  className={`knight-btn flex items-center justify-center gap-1.5 rounded-md border py-2 text-xs font-semibold ${
                     !muted
                       ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
                       : 'border-amber-500/25 bg-black/40 text-stone-400'
@@ -168,17 +130,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
 
                 <button
                   type="button"
-                  onClick={onResetPosition}
-                  className="knight-btn flex flex-col items-center justify-center gap-0.5 rounded-md border border-amber-500/35 bg-black/45 py-1.5 text-[10px] font-semibold text-amber-200 hover:border-amber-300"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>รีเซ็ต</span>
-                </button>
-
-                <button
-                  type="button"
                   onClick={onToggleFullscreen}
-                  className={`knight-btn flex flex-col items-center justify-center gap-0.5 rounded-md border py-1.5 text-[10px] font-semibold ${
+                  className={`knight-btn flex items-center justify-center gap-1.5 rounded-md border py-2 text-xs font-semibold ${
                     isFullscreen
                       ? 'border-amber-300/75 bg-amber-400/20 text-amber-100'
                       : 'border-amber-500/35 bg-black/45 text-amber-200'
@@ -218,7 +171,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
               </div>
             </div>
 
-            {/* Right Column: Target FPS + Performance Toggles */}
+            {/* Right Column: Target FPS + Performance Toggles + Sign Out */}
             <div className="space-y-2.5">
               <div>
                 <div className="mb-1 flex items-center justify-between">
@@ -305,6 +258,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = React.memo(({
                 </button>
               </div>
             </div>
+          </div>
+
+          <div className="mt-3 border-t border-amber-500/25 pt-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onReturnHome();
+              }}
+              className="knight-btn flex w-full items-center justify-center gap-2 rounded-lg border border-amber-400/55 bg-stone-900/80 px-4 py-2 text-xs font-extrabold text-amber-100 hover:border-amber-300 hover:bg-stone-800/85"
+            >
+              <Home className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+              <span>กลับหน้าหลัก</span>
+            </button>
           </div>
         </OrnateModalFrame>
       </div>

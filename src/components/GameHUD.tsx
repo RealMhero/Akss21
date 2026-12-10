@@ -1,30 +1,46 @@
-import React, { useCallback, useState } from 'react';
-import { Loader2, Sparkles } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import type { AtmosphereMode, CameraPreset, HudSnapshot } from '../game/GameEngine';
 import type { WeaponMode } from '../game/character';
-import type { PortalDef } from '../game/mapData';
+import type { BagItemId } from '../game/inventory';
+import type { MapBiome, PortalDef } from '../game/mapData';
 import type { GameSettings } from '../game/settings';
+import type { ArmorSetTier, GearPieceSlot, GearSlotTier } from '../game/progression';
 import type { SkillSlot } from '../game/skills';
+import { MapLoadingOverlay } from './MapLoadingOverlay';
 import { CombatControls } from './hud/CombatControls';
+import { InventoryModal } from './hud/InventoryModal';
+import { KnightMenuModal, type KnightMenuTab } from './hud/KnightMenuModal';
 import { SettingsModal } from './hud/SettingsModal';
 import {
   BossStatusFrame,
   DamagePopupsLayer,
   EntryFullscreenModal,
+  LootDropBanner,
   PlayerStatusFrame,
   RespawnModal,
 } from './hud/StatusBars';
 import { VirtualJoystick } from './hud/VirtualJoystick';
 
+export interface PortalTransitionState {
+  active: boolean;
+  targetMapId: string;
+  targetMapName: string;
+  targetBiome?: MapBiome;
+  progressPct: number;
+  statusLabel: string;
+}
+
 export interface GameHUDProps {
   hud: HudSnapshot;
+  playerName?: string;
   cameraPreset: CameraPreset;
   atmosphere: AtmosphereMode;
   armorEquipped: boolean;
   muted: boolean;
   isFullscreen: boolean;
   entryPromptOpen: boolean;
-  portalTransitioning: boolean;
+  portalTransition: PortalTransitionState;
   settings: GameSettings;
   onSettingsChange: (next: GameSettings) => void;
   onEnterLandscapeFullscreen: () => void;
@@ -36,6 +52,7 @@ export interface GameHUDProps {
   onSlide: () => void;
   onToggleTransform: () => void;
   onSkillTrigger: (slot: SkillSlot) => void;
+  onUseQuickPotion: () => void;
   onCameraPresetChange: (preset: CameraPreset) => void;
   onZoomStep: (delta: number) => void;
   onSetZoom: (mult: number) => void;
@@ -43,19 +60,40 @@ export interface GameHUDProps {
   onAtmosphereChange: (mode: AtmosphereMode) => void;
   onToggleArmor: () => void;
   onWeaponModeChange: (mode: WeaponMode) => void;
+  onUseItem: (itemId: BagItemId) => boolean;
+  onEquipArmorSet: (tier: ArmorSetTier) => { ok: boolean; message: string };
+  onEquipGearPiece: (piece: GearPieceSlot, tier: GearSlotTier) => { ok: boolean; message: string };
+  onBuyShopItem: (itemId: 'hp_potion' | 'divine_elixir') => boolean;
+  onSellInventoryItem: (itemId: BagItemId, sellAll?: boolean) => boolean;
   onToggleMute: () => void;
   onResetPosition: () => void;
   onRespawn: () => void;
+  onReturnHome: () => void;
 }
+
+const TOP_RIGHT_STRIP: ReadonlyArray<{
+  id: 'bag' | 'equip' | KnightMenuTab | 'settings';
+  label: string;
+  iconSrc: string;
+}> = [
+  { id: 'bag', label: 'กระเป๋า', iconSrc: '/ui/menu-bag.webp' },
+  { id: 'equip', label: 'อุปกรณ์', iconSrc: '/ui/menu-knight.webp' },
+  { id: 'skills', label: 'สกิล', iconSrc: '/ui/menu-skills.webp' },
+  { id: 'quests', label: 'ภารกิจ', iconSrc: '/ui/menu-quests.webp' },
+  { id: 'shop', label: 'ร้านค้า', iconSrc: '/ui/menu-shop.webp' },
+  { id: 'rank', label: 'เกียรติยศ', iconSrc: '/ui/menu-rank.webp' },
+  { id: 'settings', label: 'ตั้งค่า', iconSrc: '/ui/gear-btn.webp' },
+];
 
 export const GameHUD: React.FC<GameHUDProps> = React.memo(({
   hud,
+  playerName,
   atmosphere,
   armorEquipped,
   muted,
   isFullscreen,
   entryPromptOpen,
-  portalTransitioning,
+  portalTransition,
   settings,
   onSettingsChange,
   onEnterLandscapeFullscreen,
@@ -67,20 +105,68 @@ export const GameHUD: React.FC<GameHUDProps> = React.memo(({
   onSlide,
   onToggleTransform,
   onSkillTrigger,
+  onUseQuickPotion,
   onZoomStep,
   onSetZoom,
   onToggleFullscreen,
   onAtmosphereChange,
   onToggleArmor,
   onWeaponModeChange,
+  onUseItem,
+  onEquipArmorSet,
+  onEquipGearPiece,
+  onBuyShopItem,
+  onSellInventoryItem,
   onToggleMute,
-  onResetPosition,
+  onResetPosition: _onResetPosition,
   onRespawn,
+  onReturnHome,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [bagOpen, setBagOpen] = useState(false);
+  const [knightModalTab, setKnightModalTab] = useState<KnightMenuTab | null>(null);
+
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const closeBag = useCallback(() => setBagOpen(false), []);
+  const closeKnightModal = useCallback(() => setKnightModalTab(null), []);
+
+  // Keyboard shortcut: B / I = Bag & 8-Slot Equipment Window
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
+      if (e.code === 'KeyB' || e.code === 'KeyI') {
+        e.preventDefault();
+        setSettingsOpen(false);
+        setKnightModalTab(null);
+        setBagOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleStripPick = useCallback((id: 'bag' | 'equip' | KnightMenuTab | 'settings') => {
+    if (id === 'settings') {
+      setBagOpen(false);
+      setKnightModalTab(null);
+      setSettingsOpen((prev) => !prev);
+      return;
+    }
+    setSettingsOpen(false);
+    if (id === 'bag' || id === 'equip') {
+      setKnightModalTab(null);
+      setBagOpen((prev) => (prev ? false : true));
+      return;
+    }
+    setBagOpen(false);
+    setKnightModalTab((prev) => (prev === id ? null : id));
+  }, []);
 
   const isDivine = hud.isTransformed || hud.isTransforming;
+  const totalConsumables = hud.inventory.hpPotions + hud.inventory.divineElixirs;
 
   return (
     <div
@@ -89,6 +175,9 @@ export const GameHUD: React.FC<GameHUDProps> = React.memo(({
     >
       {/* Floating Combat Damage Numbers */}
       <DamagePopupsLayer popups={hud.damagePopups} />
+
+      {/* Rare Gear Piece Drop Notification */}
+      <LootDropBanner popup={hud.recentLootPopup} />
 
       {/* Subtle Crimson Damage Vignette */}
       {(hud.hurtFlash > 0.02 || hud.isDead) && (
@@ -102,14 +191,15 @@ export const GameHUD: React.FC<GameHUDProps> = React.memo(({
         />
       )}
 
-      {/* Map Transition Overlay when warping via Portal */}
-      {portalTransitioning && (
-        <div className="pointer-events-auto fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-stone-950/85 text-amber-100 backdrop-blur-sm">
-          <Loader2 className="h-9 w-9 animate-spin text-sky-300" aria-hidden="true" />
-          <p className="font-display text-sm font-bold tracking-wider sm:text-base">
-            กำลังโหลดแผนที่จาก Firebase...
-          </p>
-        </div>
+      {/* Map Transition Overlay showing Map Scene, Map Name & Steady Bottom Loading Line */}
+      {portalTransition.active && (
+        <MapLoadingOverlay
+          mapId={portalTransition.targetMapId}
+          mapName={portalTransition.targetMapName}
+          biome={portalTransition.targetBiome}
+          progressPct={portalTransition.progressPct}
+          statusLabel={portalTransition.statusLabel}
+        />
       )}
 
       {/* Immediate Landscape Fullscreen Entry Prompt */}
@@ -130,12 +220,64 @@ export const GameHUD: React.FC<GameHUDProps> = React.memo(({
         />
       )}
 
+      {/* Bag & Independent 8-Slot Equipment Window */}
+      {bagOpen && (
+        <InventoryModal
+          inventory={hud.inventory}
+          weaponMode={hud.weaponMode}
+          armorEquipped={armorEquipped}
+          equippedSet={hud.equippedSet}
+          equippedGear={hud.equippedGear}
+          isDivine={isDivine}
+          playerLevel={hud.playerLevel}
+          playerHp={hud.playerHp}
+          playerMaxHp={hud.playerMaxHp}
+          playerAtk={hud.playerAtk}
+          playerDef={hud.playerDef}
+          onClose={closeBag}
+          onUseItem={onUseItem}
+          onEquipArmorSet={onEquipArmorSet}
+          onEquipGearPiece={onEquipGearPiece}
+          onToggleArmor={onToggleArmor}
+          onWeaponModeChange={onWeaponModeChange}
+          onOpenShop={() => {
+            setBagOpen(false);
+            setKnightModalTab('shop');
+          }}
+        />
+      )}
+
+      {/* Knight Menu Codex / Quests / Merchant Shop / Honor Rank Modal */}
+      {knightModalTab && (
+        <KnightMenuModal
+          initialTab={knightModalTab}
+          inventory={hud.inventory}
+          equippedSet={hud.equippedSet}
+          playerLevel={hud.playerLevel}
+          playerAtk={hud.playerAtk}
+          playerDef={hud.playerDef}
+          playerMaxHp={hud.playerMaxHp}
+          monstersSlain={hud.monstersSlain}
+          bossesSlain={hud.bossesSlain}
+          manaHits={hud.manaHits}
+          highestDamage={hud.highestDamage}
+          skillKit={hud.skillKit}
+          weaponMode={hud.weaponMode}
+          isDivine={isDivine}
+          onClose={closeKnightModal}
+          onOpenBag={() => {
+            setKnightModalTab(null);
+            setBagOpen(true);
+          }}
+          onBuyItem={onBuyShopItem}
+          onSellItem={onSellInventoryItem}
+        />
+      )}
+
       {/* Settings Backdrop & Centered Ornate Modal */}
       {settingsOpen && (
         <SettingsModal
           zoomMultiplier={hud.zoomMultiplier}
-          atmosphere={atmosphere}
-          armorEquipped={armorEquipped}
           muted={muted}
           isFullscreen={isFullscreen}
           settings={settings}
@@ -143,18 +285,17 @@ export const GameHUD: React.FC<GameHUDProps> = React.memo(({
           onSettingsChange={onSettingsChange}
           onZoomStep={onZoomStep}
           onSetZoom={onSetZoom}
-          onAtmosphereChange={onAtmosphereChange}
-          onToggleArmor={onToggleArmor}
           onToggleMute={onToggleMute}
-          onResetPosition={onResetPosition}
           onToggleFullscreen={onToggleFullscreen}
+          onReturnHome={onReturnHome}
         />
       )}
 
       {/* TOP BAR */}
-      <div className="relative z-30 flex w-full flex-wrap items-start justify-between gap-x-2 gap-y-1">
-        <div className="flex flex-col items-start gap-0.5">
+      <div className="relative z-30 flex w-full items-start justify-between gap-1 max-[519px]:flex-wrap">
+        <div className="flex shrink-0 flex-col items-start gap-0.5">
           <PlayerStatusFrame
+            playerName={playerName}
             playerLevel={hud.playerLevel}
             playerHp={hud.playerHp}
             playerMaxHp={hud.playerMaxHp}
@@ -164,11 +305,12 @@ export const GameHUD: React.FC<GameHUDProps> = React.memo(({
             playerDef={hud.playerDef}
             monstersSlain={hud.monstersSlain}
             manaHits={hud.manaHits}
+            highestDamage={hud.highestDamage}
             isDivine={isDivine}
           />
-          <span className="px-2 text-[11px] font-bold tracking-wide text-amber-200/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-            {hud.currentMapName}
-          </span>
+          <div className="flex items-center gap-2 px-1.5 text-[10px] font-bold tracking-wide text-amber-200/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+            <span>{hud.currentMapName}</span>
+          </div>
         </div>
 
         <BossStatusFrame
@@ -180,35 +322,56 @@ export const GameHUD: React.FC<GameHUDProps> = React.memo(({
           playerMaxHp={hud.playerMaxHp}
         />
 
-        {/* Top-Right: Ornate Brass Gear Settings Button */}
+        {/* Top-Right Direct 7-Button Strip (floating ornate medallions matching 3415.png) */}
         <div
-          className="pointer-events-auto relative order-2 shrink-0 landscape:order-3"
+          className="pointer-events-auto relative order-2 flex shrink-0 items-center gap-1 landscape:order-3 sm:gap-1.5"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              setSettingsOpen((prev) => !prev);
-            }}
-            aria-label="ตั้งค่าเกม"
-            aria-expanded={settingsOpen}
-            className="tactile-hud-btn relative flex h-11 w-11 items-center justify-center rounded-full p-1 drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] landscape:h-10 landscape:w-10 landscape:sm:h-12 landscape:sm:w-12"
-          >
-            <img
-              src="/ui/gear-btn.webp"
-              alt=""
-              draggable={false}
-              className={`h-full w-full select-none object-contain transition-transform duration-300 ${
-                settingsOpen ? 'rotate-90 brightness-125' : 'hover:brightness-110'
-              }`}
-            />
-          </button>
+          {TOP_RIGHT_STRIP.map((item) => {
+            const isActive =
+              (item.id === 'bag' && bagOpen) ||
+              (item.id === 'settings' && settingsOpen) ||
+              knightModalTab === item.id;
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                title={item.label}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleStripPick(item.id);
+                }}
+                aria-label={item.label}
+                aria-pressed={isActive}
+                className={`tactile-hud-btn relative flex h-8 w-8 items-center justify-center rounded-full transition-all sm:h-9 sm:w-9 landscape:h-[clamp(28px,3.8vw,42px)] landscape:w-[clamp(28px,3.8vw,42px)] ${
+                  isActive
+                    ? 'scale-105 brightness-120 drop-shadow-[0_0_12px_rgba(251,191,36,0.75)]'
+                    : 'hover:brightness-110 drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]'
+                }`}
+              >
+                <img
+                  src={item.iconSrc}
+                  alt=""
+                  draggable={false}
+                  className={`h-full w-full select-none object-contain ${
+                    item.id === 'settings' && settingsOpen ? 'rotate-45 transition-transform' : ''
+                  }`}
+                />
+                {item.id === 'bag' && totalConsumables > 0 && (
+                  <span className="font-display pointer-events-none absolute -bottom-0.5 -right-0.5 rounded-full border border-amber-300/85 bg-stone-950/95 px-1 text-[8px] font-extrabold leading-tight tabular-nums text-amber-200">
+                    {totalConsumables}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* Nearby Warp Portal Tap Button */}
-      {hud.nearbyPortal && !portalTransitioning && (
+      {hud.nearbyPortal && !portalTransition.active && (
         <div
           className="pointer-events-auto relative z-30 mx-auto my-auto flex justify-center"
           onPointerDown={(e) => e.stopPropagation()}
@@ -224,7 +387,7 @@ export const GameHUD: React.FC<GameHUDProps> = React.memo(({
         </div>
       )}
 
-      {/* BOTTOM HUD */}
+      {/* BOTTOM HUD: Joystick | Skills + Potion + Actions */}
       <div className="relative z-20 flex w-full items-end justify-between gap-2">
         <VirtualJoystick isDivine={isDivine} onJoystickMove={onJoystickMove} />
 
@@ -239,12 +402,17 @@ export const GameHUD: React.FC<GameHUDProps> = React.memo(({
           comboStep={hud.comboStep}
           hasLockedTarget={hud.hasLockedTarget}
           autoAttackActive={hud.autoAttackActive}
+          hpPotions={hud.inventory.hpPotions}
+          divineElixirs={hud.inventory.divineElixirs}
+          playerHp={hud.playerHp}
+          playerMaxHp={hud.playerMaxHp}
           skillKit={hud.skillKit}
           skillCooldowns={hud.skillCooldowns}
           skillMaxCooldowns={hud.skillMaxCooldowns}
           onToggleTransform={onToggleTransform}
           onWeaponModeChange={onWeaponModeChange}
           onSkillTrigger={onSkillTrigger}
+          onUseQuickPotion={onUseQuickPotion}
           onSlide={onSlide}
           onJump={onJump}
           onPunch={onPunch}

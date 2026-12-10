@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GearPieceSlot } from '../progression';
 import type { SkillKitId, SkillSlot } from '../skills';
 
 export type CharacterLocomotionState = 'idle' | 'walk' | 'run';
@@ -12,6 +13,7 @@ export interface AttackImpactEvent {
   weapon: WeaponMode;
   isAerialVolley?: boolean;
   volleyShotIndex?: number;
+  isSlideCombo?: boolean;
 }
 
 export interface SkillEvent {
@@ -103,10 +105,50 @@ export interface CircleLightningSlot {
   isWhite: boolean;
 }
 
+export type SlotMeshes = Record<GearPieceSlot, THREE.Object3D[]>;
+export type BareSlotMeshes = Record<'helm' | 'armor' | 'arms' | 'boots', THREE.Object3D[]>;
+export type Kings2Ornaments = Record<'helm' | 'armor' | 'arms' | 'boots', THREE.Object3D[]>;
+
+export interface ArmorMaterialPaletteRefs {
+  // Legacy / shared aggregate refs
+  steelMat: THREE.MeshStandardMaterial;
+  helmTrimMat: THREE.MeshStandardMaterial;
+  darkSteelMat: THREE.MeshStandardMaterial;
+  bronzeMat: THREE.MeshStandardMaterial;
+  chainmailMat: THREE.MeshStandardMaterial;
+  capeMat: THREE.MeshStandardMaterial;
+  shieldFaceMat: THREE.MeshStandardMaterial;
+  bladeMat: THREE.MeshStandardMaterial;
+  // Independent per-slot PBR materials
+  helmSteelMat: THREE.MeshStandardMaterial;
+  helmBronzeMat: THREE.MeshStandardMaterial;
+  armorSteelMat: THREE.MeshStandardMaterial;
+  armorDarkMat: THREE.MeshStandardMaterial;
+  armorChainMat: THREE.MeshStandardMaterial;
+  armorBronzeMat: THREE.MeshStandardMaterial;
+  armorCapeMat: THREE.MeshStandardMaterial;
+  armsSteelMat: THREE.MeshStandardMaterial;
+  armsDarkMat: THREE.MeshStandardMaterial;
+  armsChainMat: THREE.MeshStandardMaterial;
+  armsBronzeMat: THREE.MeshStandardMaterial;
+  bootsSteelMat: THREE.MeshStandardMaterial;
+  bootsDarkMat: THREE.MeshStandardMaterial;
+  ringMat: THREE.MeshStandardMaterial;
+  neckMat: THREE.MeshStandardMaterial;
+  swordBladeMat: THREE.MeshStandardMaterial;
+  swordGuardMat: THREE.MeshStandardMaterial;
+  shieldBodyMat: THREE.MeshStandardMaterial;
+  bowStaveMat: THREE.MeshStandardMaterial;
+  bowTrimMat: THREE.MeshStandardMaterial;
+}
+
 export interface CharacterBuildResult {
   rig: CharacterRig;
   armorMeshes: THREE.Object3D[];
   bareMeshes: THREE.Object3D[];
+  slotMeshes: SlotMeshes;
+  bareSlotMeshes: BareSlotMeshes;
+  kings2Ornaments: Kings2Ornaments;
   seraphicMeshes: THREE.Object3D[];
   baseSwordMeshes: THREE.Object3D[];
   seraphicSwordMeshes: THREE.Object3D[];
@@ -117,6 +159,7 @@ export interface CharacterBuildResult {
   bladeAuraMat: THREE.ShaderMaterial;
   gripRingMat: THREE.ShaderMaterial;
   bowStringMat: THREE.MeshStandardMaterial;
+  armorMaterials: ArmorMaterialPaletteRefs;
   featherWindUniforms: {
     uTime: { value: number };
     uWingFlow: { value: number };

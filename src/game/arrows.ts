@@ -19,6 +19,7 @@ interface ActiveArrow {
   isDivine: boolean;
   isLightning: boolean;
   isSkyShot: boolean;
+  noHoming: boolean;
   customDamage: number | null;
   hitRadius: number;
 }
@@ -52,6 +53,34 @@ const _tmpGroundHit = new THREE.Vector3();
 const _upAxis = new THREE.Vector3(0, 1, 0);
 const _lookMat = new THREE.Matrix4();
 const _lookQuat = new THREE.Quaternion();
+
+function closestPointOnSegmentSq(
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  px: number,
+  py: number,
+  pz: number,
+  yScale = 1.0,
+): number {
+  const abx = bx - ax;
+  const aby = (by - ay) * yScale;
+  const abz = bz - az;
+  const lenSq = abx * abx + aby * aby + abz * abz;
+  let t = 0;
+  if (lenSq > 1e-6) {
+    t = ((px - ax) * abx + (py - ay) * yScale * aby + (pz - az) * abz) / lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+  }
+  const cx = ax + abx * t - px;
+  const cy = (ay + (by - ay) * t - py) * yScale;
+  const cz = az + abz * t - pz;
+  return cx * cx + cy * cy + cz * cz;
+}
 
 function createArrowTrailMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -222,7 +251,10 @@ export class ArrowProjectileManager {
     if (recycled) {
       recycled.group.visible = true;
       recycled.group.scale.setScalar(1);
+      recycled.group.rotation.set(0, 0, 0);
       recycled.trailMesh.scale.set(1, 1, 1);
+      recycled.trailMesh.rotation.set(0, 0, 0);
+      recycled.ringMesh.scale.setScalar(1);
       return recycled;
     }
 
@@ -326,11 +358,11 @@ export class ArrowProjectileManager {
       _tmpTarget.set(targetMonster.position.x, targetMonster.position.y + targetMonster.stats.hpBarHeight * 0.48, targetMonster.position.z);
       _tmpToTarget.subVectors(_tmpTarget, origin).normalize();
       const align = _tmpToTarget.dot(_tmpForward);
-      if (align > 0.62) {
-        _tmpForward.lerp(_tmpTarget, 0.88).normalize();
+      if (align > 0.35) {
+        _tmpForward.lerp(_tmpToTarget, 0.92).normalize();
       }
     } else if (!isVolley && !options?.isSkyShot) {
-      _tmpForward.y += 0.035;
+      _tmpForward.y += 0.028;
       _tmpForward.normalize();
     }
 
@@ -365,8 +397,9 @@ export class ArrowProjectileManager {
       isDivine,
       isLightning: Boolean(options?.isLightning),
       isSkyShot: Boolean(options?.isSkyShot),
+      noHoming: Boolean(options?.noHoming),
       customDamage: options?.damage ?? null,
-      hitRadius: options?.hitRadius ?? (baseScale > 1.8 ? 1.85 : 1.25),
+      hitRadius: options?.hitRadius ?? (baseScale > 1.8 ? 1.85 : 1.2),
     });
   }
 
@@ -386,7 +419,7 @@ export class ArrowProjectileManager {
       a.age += dt;
 
       // Gentle mid-flight homing correction toward locked demon monster
-      if (a.targetMonster && a.targetMonster.state !== 'dead') {
+      if (!a.noHoming && a.targetMonster && a.targetMonster.state !== 'dead') {
         _tmpTarget.set(
           a.targetMonster.position.x,
           a.targetMonster.position.y + a.targetMonster.stats.hpBarHeight * 0.48,
@@ -394,16 +427,16 @@ export class ArrowProjectileManager {
         );
         _tmpToTarget.subVectors(_tmpTarget, a.pos);
         const d = _tmpToTarget.length();
-        if (d > 0.25) {
+        if (d > 0.35) {
           _tmpToTarget.divideScalar(d);
           const speed = a.vel.length();
           _tmpForward.copy(a.vel).divideScalar(speed);
-          _tmpForward.lerp(_tmpToTarget, Math.min(1, dt * 8.5)).normalize();
+          _tmpForward.lerp(_tmpToTarget, Math.min(1, dt * 11.5)).normalize();
           a.vel.copy(_tmpForward).multiplyScalar(speed);
         }
       } else if (!a.isSkyShot) {
-        // Light natural gravity arc when unguided
-        a.vel.y -= (a.isLightning ? 1.8 : 4.4) * dt;
+        // Calibrated gravity arc when unguided
+        a.vel.y -= (a.isLightning ? 1.45 : 3.85) * dt;
       }
 
       a.prevPos.copy(a.pos);
@@ -450,15 +483,27 @@ export class ArrowProjectileManager {
         leadArrowPos = a.pos;
       }
 
-      // 1. Check Demon Monster collision
+      // 1. Check Demon Monster collision via swept segment distance (prevents tunneling)
       let hit = false;
       if (!a.isSkyShot) {
         for (let mIdx = 0; mIdx < monsters.length; mIdx++) {
           const m = monsters[mIdx];
           if (m.state === 'dead') continue;
           const mY = m.position.y + m.stats.hpBarHeight * 0.48;
-          const dist = Math.hypot(a.pos.x - m.position.x, (a.pos.y - mY) * 0.75, a.pos.z - m.position.z);
-          if (dist < a.hitRadius + m.stats.bodyRadius * 0.7) {
+          const rSum = a.hitRadius + m.stats.bodyRadius * 0.72;
+          const distSq = closestPointOnSegmentSq(
+            a.prevPos.x,
+            a.prevPos.y,
+            a.prevPos.z,
+            a.pos.x,
+            a.pos.y,
+            a.pos.z,
+            m.position.x,
+            mY,
+            m.position.z,
+            0.78,
+          );
+          if (distSq <= rSum * rSum) {
             const dmg = a.customDamage ?? ((a.isVolley ? 36 : 44) + (a.isDivine ? 16 : 0));
             callbacks.onMonsterHit(m, dmg, a.pos, _tmpForward);
             callbacks.spawnSparks(a.pos, _tmpForward, a.isLightning || a.isDivine ? 28 : 20, a.isDivine ? 0xbae6fd : 0xfde047);
@@ -471,11 +516,24 @@ export class ArrowProjectileManager {
         }
       }
 
-      // 2. Check Mana Crystal collision
+      // 2. Check Mana Crystal collision via swept segment distance
       if (!hit && !a.isSkyShot) {
+        const crRadiusSq = a.hitRadius * a.hitRadius;
         for (let cIdx = 0; cIdx < crystals.length; cIdx++) {
           const cr = crystals[cIdx];
-          if (a.pos.distanceTo(cr.position) < a.hitRadius) {
+          const distSq = closestPointOnSegmentSq(
+            a.prevPos.x,
+            a.prevPos.y,
+            a.prevPos.z,
+            a.pos.x,
+            a.pos.y,
+            a.pos.z,
+            cr.position.x,
+            cr.position.y + 0.65,
+            cr.position.z,
+            0.85,
+          );
+          if (distSq <= crRadiusSq) {
             callbacks.onCrystalHit(cr, a.pos, _tmpForward);
             callbacks.spawnSparks(a.pos, _tmpForward, 20, 0x67e8f9);
             if ((a.isVolley || a.isLightning) && callbacks.onVolleyGroundHit) {
@@ -487,10 +545,12 @@ export class ArrowProjectileManager {
         }
       }
 
-      // 3. Check ground / lifetime expiry
+      // 3. Check ground / lifetime expiry (sampled at pos & midpoint)
       const groundY = callbacks.getSurfaceHeight(a.pos.x, a.pos.z, a.pos.y);
-      if (!hit && ((!a.isSkyShot && a.pos.y <= groundY + 0.05) || a.age >= a.maxAge)) {
-        if (!a.isSkyShot && a.pos.y <= groundY + 0.05) {
+      const midGroundY = callbacks.getSurfaceHeight((a.prevPos.x + a.pos.x) * 0.5, (a.prevPos.z + a.pos.z) * 0.5, a.pos.y);
+      const hitFloor = !a.isSkyShot && (a.pos.y <= groundY + 0.05 || (a.prevPos.y + a.pos.y) * 0.5 <= midGroundY + 0.03);
+      if (!hit && (hitFloor || a.age >= a.maxAge)) {
+        if (hitFloor) {
           if ((a.isVolley || a.isLightning) && callbacks.onVolleyGroundHit) {
             _tmpGroundHit.set(a.pos.x, groundY, a.pos.z);
             callbacks.onVolleyGroundHit(_tmpGroundHit);

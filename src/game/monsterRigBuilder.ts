@@ -10,6 +10,7 @@ export interface BuiltMonsterRig {
   pelvis: THREE.Group;
   waist: THREE.Group;
   chest: THREE.Group;
+  neck: THREE.Group;
   head: THREE.Group;
   leftShoulder: THREE.Group;
   leftElbow: THREE.Group;
@@ -20,11 +21,14 @@ export interface BuiltMonsterRig {
   rightHip: THREE.Group;
   rightKnee: THREE.Group;
   leftWing: THREE.Group;
+  leftWingTip: THREE.Group;
   rightWing: THREE.Group;
+  rightWingTip: THREE.Group;
   tail1: THREE.Group;
   tail2: THREE.Group;
   tail3: THREE.Group;
   spiderLegs: THREE.Group[];
+  spiderLegKnees: THREE.Group[];
   wormSegments: THREE.Group[];
   leftClawGlow: THREE.Sprite;
   rightClawGlow: THREE.Sprite;
@@ -92,6 +96,7 @@ export function buildMonsterRig(
   const pelvis = new THREE.Group();
   const waist = new THREE.Group();
   const chest = new THREE.Group();
+  const neck = new THREE.Group();
   const head = new THREE.Group();
   const leftShoulder = new THREE.Group();
   const leftElbow = new THREE.Group();
@@ -102,11 +107,14 @@ export function buildMonsterRig(
   const rightHip = new THREE.Group();
   const rightKnee = new THREE.Group();
   const leftWing = new THREE.Group();
+  const leftWingTip = new THREE.Group();
   const rightWing = new THREE.Group();
+  const rightWingTip = new THREE.Group();
   const tail1 = new THREE.Group();
   const tail2 = new THREE.Group();
   const tail3 = new THREE.Group();
   const spiderLegs: THREE.Group[] = [];
+  const spiderLegKnees: THREE.Group[] = [];
   const wormSegments: THREE.Group[] = [];
 
   const skinMat = track(
@@ -131,6 +139,8 @@ export function buildMonsterRig(
       color: palette.accent,
       roughness: 0.48,
       metalness: 0.35,
+      transparent: arch === 'spirit',
+      opacity: arch === 'spirit' ? 0.82 : 1.0,
     }),
   );
 
@@ -187,54 +197,81 @@ export function buildMonsterRig(
     pelvis.position.set(0, 0.78, 0);
     scaleRoot.add(pelvis);
 
-    const bodyLen = arch === 'leopard' ? 0.92 : arch === 'bear' ? 0.98 : 0.88;
-    const bodyRad = arch === 'bear' ? 0.28 : arch === 'leopard' ? 0.19 : 0.21;
-    const torsoGeo = track(new THREE.CapsuleGeometry(bodyRad, bodyLen * 0.55, 6, 12));
-    torsoGeo.rotateX(Math.PI / 2);
-    const torsoMesh = new THREE.Mesh(torsoGeo, skinMat);
-    torsoMesh.castShadow = true;
-    pelvis.add(torsoMesh);
+    const bodyRad = arch === 'bear' ? 0.26 : arch === 'leopard' ? 0.18 : 0.20;
+    const rearLen = arch === 'leopard' ? 0.42 : 0.40;
+    const rearTorsoGeo = track(new THREE.CapsuleGeometry(bodyRad * 0.94, rearLen, 6, 12));
+    rearTorsoGeo.rotateX(Math.PI / 2);
+    const rearTorsoMesh = new THREE.Mesh(rearTorsoGeo, skinMat);
+    rearTorsoMesh.position.set(0, 0.0, -0.18);
+    rearTorsoMesh.castShadow = true;
+    pelvis.add(rearTorsoMesh);
+
+    pelvis.add(waist);
+    waist.position.set(0, 0.02, 0.06);
+    const midSpineGeo = track(new THREE.SphereGeometry(bodyRad * 0.96, 10, 8));
+    midSpineGeo.scale(0.95, 0.92, 1.15);
+    waist.add(new THREE.Mesh(midSpineGeo, skinMat));
+
+    waist.add(chest);
+    chest.position.set(0, 0.03, 0.22);
+    const frontTorsoGeo = track(new THREE.CapsuleGeometry(bodyRad * 1.06, arch === 'bear' ? 0.34 : 0.28, 6, 12));
+    frontTorsoGeo.rotateX(Math.PI / 2);
+    const frontTorsoMesh = new THREE.Mesh(frontTorsoGeo, skinMat);
+    frontTorsoMesh.position.set(0, 0.01, 0.04);
+    frontTorsoMesh.castShadow = true;
+    chest.add(frontTorsoMesh);
 
     if (arch === 'leopard') {
-      // Dark leopard spots along back
-      const spotGeo = track(new THREE.SphereGeometry(0.045, 6, 5));
+      const spotGeo = track(new THREE.SphereGeometry(0.044, 6, 5));
       spotGeo.scale(1.1, 0.35, 1.1);
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 4; i++) {
         const spot = new THREE.Mesh(spotGeo, accentMat);
         const side = i % 2 === 0 ? -1 : 1;
-        spot.position.set(side * (0.08 + (i % 3) * 0.03), 0.17, -0.25 + i * 0.08);
+        spot.position.set(side * (0.075 + (i % 2) * 0.03), 0.16, -0.30 + i * 0.09);
         pelvis.add(spot);
+      }
+      for (let i = 0; i < 4; i++) {
+        const spot = new THREE.Mesh(spotGeo, accentMat);
+        const side = i % 2 === 0 ? 1 : -1;
+        spot.position.set(side * (0.08 + (i % 2) * 0.03), 0.17, -0.06 + i * 0.08);
+        chest.add(spot);
       }
     }
 
-    pelvis.add(waist);
-    waist.position.set(0, 0.04, 0.24);
-    waist.add(chest);
-    chest.position.set(0, 0.05, 0.16);
+    // Articulated Neck + Head
+    neck.position.set(0, arch === 'stag' ? 0.12 : 0.07, 0.15);
+    chest.add(neck);
+    const neckLen = arch === 'stag' ? 0.26 : arch === 'leopard' ? 0.18 : 0.14;
+    const neckMesh = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(bodyRad * 0.45, bodyRad * 0.62, neckLen, 8)),
+      skinMat,
+    );
+    neckMesh.position.set(0, neckLen * 0.42, 0.04);
+    neckMesh.rotation.x = arch === 'stag' ? 0.32 : 0.55;
+    neck.add(neckMesh);
 
-    // Neck + Quadruped Head
-    head.position.set(0, arch === 'stag' ? 0.24 : 0.12, arch === 'stag' ? 0.16 : 0.14);
-    chest.add(head);
+    head.position.set(0, arch === 'stag' ? 0.22 : 0.11, arch === 'stag' ? 0.08 : 0.11);
+    neck.add(head);
 
     const skull = new THREE.Mesh(
       track(new THREE.BoxGeometry(arch === 'bear' ? 0.28 : 0.20, arch === 'bear' ? 0.24 : 0.18, 0.26)),
       skinMat,
     );
-    skull.position.set(0, 0.05, 0.10);
+    skull.position.set(0, 0.04, 0.08);
     skull.castShadow = true;
     const snout = new THREE.Mesh(
       track(new THREE.BoxGeometry(arch === 'bear' ? 0.16 : 0.12, 0.11, 0.16)),
       arch === 'bear' ? accentMat : skinMat,
     );
-    snout.position.set(0, 0.01, 0.25);
+    snout.position.set(0, 0.0, 0.23);
     head.add(skull, snout);
-    addEyes(head, arch === 'bear' ? 0.085 : 0.065, 0.09, 0.22, 0.026);
+    addEyes(head, arch === 'bear' ? 0.085 : 0.065, 0.08, 0.20, 0.026);
 
     if (arch === 'leopard') {
       const earGeo = track(new THREE.ConeGeometry(0.045, 0.10, 5));
       for (const side of [-1, 1]) {
         const ear = new THREE.Mesh(earGeo, accentMat);
-        ear.position.set(side * 0.075, 0.17, 0.04);
+        ear.position.set(side * 0.075, 0.16, 0.02);
         ear.rotation.z = side * -0.28;
         head.add(ear);
       }
@@ -242,11 +279,10 @@ export function buildMonsterRig(
       const earGeo = track(new THREE.SphereGeometry(0.055, 8, 6));
       for (const side of [-1, 1]) {
         const ear = new THREE.Mesh(earGeo, skinMat);
-        ear.position.set(side * 0.11, 0.18, 0.04);
+        ear.position.set(side * 0.11, 0.17, 0.02);
         head.add(ear);
       }
     } else if (arch === 'stag') {
-      // Towering branching demon antlers
       for (const side of [-1, 1]) {
         const mainAntler = new THREE.Mesh(track(new THREE.CylinderGeometry(0.018, 0.032, 0.56, 6)), boneMat);
         mainAntler.position.set(side * 0.13, 0.34, 0.0);
@@ -263,53 +299,71 @@ export function buildMonsterRig(
       }
     }
 
-    // 4 Articulated Legs (front = shoulders, rear = hips)
+    // 4 Hierarchical Multi-Joint Legs (Upper Limb -> Elbow/Knee Joint Cap -> Lower Limb -> Paw)
     const legR = arch === 'bear' ? 0.078 : 0.052;
-    const legH = 0.72;
-    const legGeo = track(new THREE.CylinderGeometry(legR, legR * 0.72, legH, 8));
-    const pawGeo = track(new THREE.BoxGeometry(legR * 2.1, 0.08, legR * 2.5));
+    const upperH = 0.37;
+    const lowerH = 0.36;
+    const upperGeo = track(new THREE.CylinderGeometry(legR * 1.05, legR * 0.84, upperH, 8));
+    const jointCapGeo = track(new THREE.SphereGeometry(legR * 0.86, 8, 6));
+    const lowerGeo = track(new THREE.CylinderGeometry(legR * 0.82, legR * 0.66, lowerH, 8));
+    const pawGeo = track(new THREE.BoxGeometry(legR * 2.0, 0.075, legR * 2.4));
 
-    leftShoulder.position.set(-0.16, -0.04, 0.05);
-    chest.add(leftShoulder);
-    const fl = new THREE.Mesh(legGeo, skinMat);
-    fl.position.y = -legH * 0.5;
-    const flPaw = new THREE.Mesh(pawGeo, clawMat);
-    flPaw.position.set(0, -legH, 0.03);
-    leftShoulder.add(fl, flPaw, leftElbow);
+    const buildQuadLeg = (
+      parent: THREE.Group,
+      upperPivot: THREE.Group,
+      lowerPivot: THREE.Group,
+      x: number,
+      y: number,
+      z: number,
+    ) => {
+      upperPivot.position.set(x, y, z);
+      parent.add(upperPivot);
 
-    rightShoulder.position.set(0.16, -0.04, 0.05);
-    chest.add(rightShoulder);
-    const fr = new THREE.Mesh(legGeo, skinMat);
-    fr.position.y = -legH * 0.5;
-    const frPaw = new THREE.Mesh(pawGeo, clawMat);
-    frPaw.position.set(0, -legH, 0.03);
-    rightShoulder.add(fr, frPaw, rightElbow);
+      const upper = new THREE.Mesh(upperGeo, skinMat);
+      upper.position.y = -upperH * 0.5;
+      upper.castShadow = true;
+      const shoulderCap = new THREE.Mesh(jointCapGeo, skinMat);
+      upperPivot.add(shoulderCap, upper);
 
-    leftHip.position.set(-0.15, -0.02, -0.32);
-    pelvis.add(leftHip);
-    const bl = new THREE.Mesh(legGeo, skinMat);
-    bl.position.y = -legH * 0.5;
-    const blPaw = new THREE.Mesh(pawGeo, clawMat);
-    blPaw.position.set(0, -legH, 0.03);
-    leftHip.add(bl, blPaw, leftKnee);
+      lowerPivot.position.set(0, -upperH, 0);
+      upperPivot.add(lowerPivot);
 
-    rightHip.position.set(0.15, -0.02, -0.32);
-    pelvis.add(rightHip);
-    const br = new THREE.Mesh(legGeo, skinMat);
-    br.position.y = -legH * 0.5;
-    const brPaw = new THREE.Mesh(pawGeo, clawMat);
-    brPaw.position.set(0, -legH, 0.03);
-    rightHip.add(br, brPaw, rightKnee);
+      const midCap = new THREE.Mesh(jointCapGeo, skinMat);
+      const lower = new THREE.Mesh(lowerGeo, skinMat);
+      lower.position.y = -lowerH * 0.5;
+      lower.castShadow = true;
+      const paw = new THREE.Mesh(pawGeo, clawMat);
+      paw.position.set(0, -lowerH, 0.032);
+      lowerPivot.add(midCap, lower, paw);
+    };
 
-    // Tail
-    tail1.position.set(0, 0.06, -0.44);
+    buildQuadLeg(chest, leftShoulder, leftElbow, -0.16, -0.06, 0.06);
+    buildQuadLeg(chest, rightShoulder, rightElbow, 0.16, -0.06, 0.06);
+    buildQuadLeg(pelvis, leftHip, leftKnee, -0.15, -0.04, -0.32);
+    buildQuadLeg(pelvis, rightHip, rightKnee, 0.15, -0.04, -0.32);
+
+    // Multi-segment Tail (tail1 -> tail2 -> tail3)
+    tail1.position.set(0, 0.07, -0.40);
     pelvis.add(tail1);
-    const tailLen = arch === 'leopard' ? 0.58 : 0.18;
-    const tMesh = new THREE.Mesh(track(new THREE.CylinderGeometry(0.025, 0.042, tailLen, 6)), skinMat);
-    tMesh.rotation.x = Math.PI * 0.35;
-    tMesh.position.set(0, -0.08, -tailLen * 0.4);
-    tail1.add(tMesh, tail2);
-    tail2.add(tail3);
+    const segLen = arch === 'leopard' ? 0.22 : 0.08;
+    const tBaseRad = arch === 'leopard' ? 0.036 : 0.042;
+
+    const t1Mesh = new THREE.Mesh(track(new THREE.CylinderGeometry(tBaseRad * 0.85, tBaseRad, segLen, 6)), skinMat);
+    t1Mesh.rotation.x = Math.PI * 0.42;
+    t1Mesh.position.set(0, -segLen * 0.18, -segLen * 0.45);
+    tail1.add(t1Mesh, tail2);
+
+    tail2.position.set(0, -segLen * 0.34, -segLen * 0.85);
+    const t2Mesh = new THREE.Mesh(track(new THREE.CylinderGeometry(tBaseRad * 0.68, tBaseRad * 0.85, segLen, 6)), arch === 'leopard' ? skinMat : accentMat);
+    t2Mesh.rotation.x = Math.PI * 0.45;
+    t2Mesh.position.set(0, -segLen * 0.14, -segLen * 0.45);
+    tail2.add(t2Mesh, tail3);
+
+    tail3.position.set(0, -segLen * 0.26, -segLen * 0.85);
+    const t3Mesh = new THREE.Mesh(track(new THREE.CylinderGeometry(tBaseRad * 0.35, tBaseRad * 0.68, segLen, 6)), accentMat);
+    t3Mesh.rotation.x = Math.PI * 0.48;
+    t3Mesh.position.set(0, -segLen * 0.1, -segLen * 0.42);
+    tail3.add(t3Mesh);
   } else if (arch === 'bat') {
     category = 'flyer';
     pelvis.position.set(0, 1.38, 0);
@@ -322,8 +376,11 @@ export function buildMonsterRig(
     body.castShadow = true;
     chest.add(body);
 
-    head.position.set(0, 0.30, 0.05);
-    chest.add(head);
+    chest.add(neck);
+    neck.position.set(0, 0.24, 0.04);
+    head.position.set(0, 0.07, 0.02);
+    neck.add(head);
+
     const batHead = new THREE.Mesh(track(new THREE.SphereGeometry(0.14, 10, 8)), skinMat);
     head.add(batHead);
     addEyes(head, 0.055, 0.03, 0.12, 0.026);
@@ -343,36 +400,77 @@ export function buildMonsterRig(
         side: THREE.DoubleSide,
       }),
     );
-    const wShape = new THREE.Shape();
-    wShape.moveTo(0, 0);
-    wShape.lineTo(0.55, 0.38);
-    wShape.lineTo(1.12, 0.15);
-    wShape.quadraticCurveTo(0.84, -0.18, 0.62, -0.44);
-    wShape.quadraticCurveTo(0.42, -0.22, 0.25, -0.42);
-    wShape.closePath();
-    const wGeo = track(new THREE.ShapeGeometry(wShape, 6));
+
+    // 2-segment articulated Bat Wings (Inner wing + Outer wingtip phalanges joint)
+    const innerShape = new THREE.Shape();
+    innerShape.moveTo(0, 0);
+    innerShape.lineTo(0.52, 0.32);
+    innerShape.lineTo(0.52, -0.34);
+    innerShape.quadraticCurveTo(0.28, -0.22, 0.04, -0.32);
+    innerShape.closePath();
+    const innerGeo = track(new THREE.ShapeGeometry(innerShape, 6));
+
+    const outerShape = new THREE.Shape();
+    outerShape.moveTo(0, 0.32);
+    outerShape.lineTo(0.64, -0.06);
+    outerShape.quadraticCurveTo(0.36, -0.28, 0, -0.34);
+    outerShape.closePath();
+    const outerGeo = track(new THREE.ShapeGeometry(outerShape, 6));
+
+    const strutGeo = track(new THREE.CylinderGeometry(0.016, 0.022, 0.60, 6));
+    strutGeo.rotateZ(-Math.PI * 0.34);
 
     leftWing.position.set(-0.14, 0.12, -0.05);
-    const lw = new THREE.Mesh(wGeo, wingMat);
-    lw.scale.x = -1;
-    leftWing.add(lw);
+    const lwInner = new THREE.Mesh(innerGeo, wingMat);
+    lwInner.scale.x = -1;
+    const lwStrut = new THREE.Mesh(strutGeo, clawMat);
+    lwStrut.position.set(-0.26, 0.16, 0.01);
+    lwStrut.scale.x = -1;
+    leftWingTip.position.set(-0.52, 0.0, 0.0);
+    const lwOuter = new THREE.Mesh(outerGeo, wingMat);
+    lwOuter.scale.x = -1;
+    leftWingTip.add(lwOuter);
+    leftWing.add(lwInner, lwStrut, leftWingTip);
+
     rightWing.position.set(0.14, 0.12, -0.05);
-    const rw = new THREE.Mesh(wGeo, wingMat);
-    rightWing.add(rw);
+    const rwInner = new THREE.Mesh(innerGeo, wingMat);
+    const rwStrut = new THREE.Mesh(strutGeo, clawMat);
+    rwStrut.position.set(0.26, 0.16, 0.01);
+    rightWingTip.position.set(0.52, 0.0, 0.0);
+    const rwOuter = new THREE.Mesh(outerGeo, wingMat);
+    rightWingTip.add(rwOuter);
+    rightWing.add(rwInner, rwStrut, rightWingTip);
     chest.add(leftWing, rightWing);
 
-    // Claw feet & arms placeholders
+    // Small bat talons & fore-claws
+    const talonGeo = track(new THREE.CylinderGeometry(0.022, 0.015, 0.16, 6));
+    for (const [side, hip, knee] of [
+      [-1, leftHip, leftKnee],
+      [1, rightHip, rightKnee],
+    ] as const) {
+      hip.position.set(side * 0.09, -0.24, -0.02);
+      pelvis.add(hip);
+      const tUpper = new THREE.Mesh(talonGeo, skinMat);
+      tUpper.position.y = -0.08;
+      hip.add(tUpper, knee);
+      knee.position.set(0, -0.16, 0);
+      const tClaw = new THREE.Mesh(track(new THREE.ConeGeometry(0.025, 0.1, 5)), clawMat);
+      tClaw.rotation.x = Math.PI * 0.72;
+      tClaw.position.set(0, -0.04, 0.04);
+      knee.add(tClaw);
+    }
+
+    leftShoulder.position.set(-0.14, 0.06, 0.08);
+    rightShoulder.position.set(0.14, 0.06, 0.08);
     chest.add(leftShoulder, rightShoulder);
     leftShoulder.add(leftElbow);
     rightShoulder.add(rightElbow);
-    pelvis.add(leftHip, rightHip, tail1);
-    leftHip.add(leftKnee);
-    rightHip.add(rightKnee);
+    pelvis.add(tail1);
     tail1.add(tail2);
     tail2.add(tail3);
   } else if (arch === 'spider') {
     category = 'spider';
-    pelvis.position.set(0, 0.56, 0);
+    pelvis.position.set(0, 0.58, 0);
     scaleRoot.add(pelvis);
     pelvis.add(waist);
     waist.add(chest);
@@ -382,12 +480,15 @@ export function buildMonsterRig(
     thorax.castShadow = true;
     const abdomen = new THREE.Mesh(track(new THREE.SphereGeometry(0.38, 12, 10)), accentMat);
     abdomen.scale.set(1.0, 0.88, 1.32);
-    abdomen.position.set(0, 0.14, -0.52);
+    abdomen.position.set(0, 0.14, -0.50);
     abdomen.castShadow = true;
-    chest.add(thorax, abdomen);
+    chest.add(thorax);
+    pelvis.add(abdomen);
 
-    head.position.set(0, 0.04, 0.26);
-    chest.add(head);
+    chest.add(neck);
+    neck.position.set(0, 0.03, 0.24);
+    head.position.set(0, 0.01, 0.04);
+    neck.add(head);
     addEyes(head, 0.075, 0.05, 0.05, 0.025);
     addEyes(head, 0.032, 0.08, 0.07, 0.02);
     for (const side of [-1, 1]) {
@@ -397,25 +498,44 @@ export function buildMonsterRig(
       head.add(fang);
     }
 
-    // 8 Articulated Arachnid Legs (4 per side)
-    const upperLegGeo = track(new THREE.CylinderGeometry(0.036, 0.028, 0.48, 6));
-    const lowerLegGeo = track(new THREE.CylinderGeometry(0.028, 0.014, 0.62, 6));
+    // 8 Articulated Hierarchical Arachnid Legs (coxa/hip -> femur -> patella/knee -> tibia/tarsus)
+    const femurLen = 0.44;
+    const tibiaLen = 0.62;
+    const femurGeo = track(new THREE.CylinderGeometry(0.034, 0.028, femurLen, 6));
+    femurGeo.translate(0, femurLen * 0.5, 0);
+    const patellaCapGeo = track(new THREE.SphereGeometry(0.038, 7, 6));
+    const tibiaGeo = track(new THREE.CylinderGeometry(0.028, 0.011, tibiaLen, 6));
+    tibiaGeo.translate(0, -tibiaLen * 0.5, 0);
+
     for (let i = 0; i < 8; i++) {
       const side = i < 4 ? -1 : 1;
       const idx = i % 4;
       const legRoot = new THREE.Group();
       legRoot.position.set(side * 0.22, -0.04, 0.18 - idx * 0.14);
-      legRoot.rotation.y = side * (0.65 - idx * 0.42);
+      legRoot.rotation.y = side * (0.68 - idx * 0.42);
       chest.add(legRoot);
 
-      const upper = new THREE.Mesh(upperLegGeo, skinMat);
-      upper.rotation.z = side * 0.75;
-      upper.position.set(side * 0.19, 0.16, 0);
-      const lower = new THREE.Mesh(lowerLegGeo, clawMat);
-      lower.rotation.z = side * -0.35;
-      lower.position.set(side * 0.44, -0.08, 0);
-      legRoot.add(upper, lower);
+      const hipCap = new THREE.Mesh(patellaCapGeo, skinMat);
+      const femurHolder = new THREE.Group();
+      femurHolder.rotation.z = side * -1.02; // Points outward & upward from thorax
+      const femurMesh = new THREE.Mesh(femurGeo, skinMat);
+      femurMesh.castShadow = true;
+      femurHolder.add(femurMesh);
+      legRoot.add(hipCap, femurHolder);
+
+      // Patella / Knee pivot placed precisely at femur tip in legRoot local space
+      const kneePivot = new THREE.Group();
+      kneePivot.position.set(side * (femurLen * Math.sin(1.02)), femurLen * Math.cos(1.02), 0);
+      legRoot.add(kneePivot);
+
+      const patellaCap = new THREE.Mesh(patellaCapGeo, accentMat);
+      const tibiaMesh = new THREE.Mesh(tibiaGeo, clawMat);
+      tibiaMesh.rotation.z = side * 0.24; // Slants slightly outward toward tip
+      tibiaMesh.castShadow = true;
+      kneePivot.add(patellaCap, tibiaMesh);
+
       spiderLegs.push(legRoot);
+      spiderLegKnees.push(kneePivot);
     }
 
     chest.add(leftShoulder, rightShoulder);
@@ -431,11 +551,11 @@ export function buildMonsterRig(
     pelvis.position.set(0, 0.15, 0);
     scaleRoot.add(pelvis);
 
-    // Towering 5-segment armored giant cavern worm
+    // Towering 5-segment armored giant cavern worm with inter-segment ball joints
     let parentGrp: THREE.Group = pelvis;
     for (let s = 0; s < 5; s++) {
       const segGrp = new THREE.Group();
-      segGrp.position.set(0, s === 0 ? 0.15 : 0.34, s === 0 ? 0 : 0.04);
+      segGrp.position.set(0, s === 0 ? 0.15 : 0.34, s === 0 ? 0 : 0.03);
       parentGrp.add(segGrp);
       const rad = 0.34 - s * 0.035;
       const segMesh = new THREE.Mesh(track(new THREE.CylinderGeometry(rad * 0.94, rad, 0.38, 12)), skinMat);
@@ -449,9 +569,12 @@ export function buildMonsterRig(
     }
 
     parentGrp.add(waist);
+    waist.position.set(0, 0.16, 0);
     waist.add(chest);
-    head.position.set(0, 0.25, 0.08);
-    chest.add(head);
+    chest.position.set(0, 0.06, 0.02);
+    chest.add(neck);
+    head.position.set(0, 0.18, 0.06);
+    neck.add(head);
 
     const maw = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.20, 0.26, 12, 1, true)), accentMat);
     maw.rotation.x = Math.PI * 0.38;
@@ -466,9 +589,23 @@ export function buildMonsterRig(
       head.add(tooth);
     }
 
-    chest.add(leftShoulder, rightShoulder);
-    leftShoulder.add(leftElbow);
-    rightShoulder.add(rightElbow);
+    // Articulated Side Mandibles mounted on leftShoulder / rightShoulder
+    const mandibleGeo = track(new THREE.ConeGeometry(0.045, 0.24, 6));
+    leftShoulder.position.set(-0.22, 0.04, 0.12);
+    rightShoulder.position.set(0.22, 0.04, 0.12);
+    head.add(leftShoulder, rightShoulder);
+    const lMand = new THREE.Mesh(mandibleGeo, clawMat);
+    lMand.rotation.x = Math.PI * 0.5;
+    lMand.rotation.z = -0.3;
+    lMand.position.set(-0.02, 0, 0.10);
+    leftShoulder.add(lMand, leftElbow);
+
+    const rMand = new THREE.Mesh(mandibleGeo, clawMat);
+    rMand.rotation.x = Math.PI * 0.5;
+    rMand.rotation.z = 0.3;
+    rMand.position.set(0.02, 0, 0.10);
+    rightShoulder.add(rMand, rightElbow);
+
     pelvis.add(leftHip, rightHip, tail1);
     leftHip.add(leftKnee);
     rightHip.add(rightKnee);
@@ -528,7 +665,6 @@ export function buildMonsterRig(
     }
 
     if (arch === 'treant') {
-      // Branch crown and moss leaves on chest
       const leafMat = track(new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.8 }));
       for (let b = 0; b < 5; b++) {
         const a = (b / 5) * Math.PI * 2;
@@ -542,9 +678,11 @@ export function buildMonsterRig(
       }
     }
 
-    // Head
-    head.position.set(0, 0.38, 0.02);
-    chest.add(head);
+    // Neck + Head
+    neck.position.set(0, 0.32, 0.01);
+    chest.add(neck);
+    head.position.set(0, 0.06, 0.01);
+    neck.add(head);
     const skull = new THREE.Mesh(
       track(new THREE.SphereGeometry(arch === 'giant' ? 0.15 : 0.125, 12, 10)),
       arch === 'bone_fiend' || arch === 'skeleton' ? boneMat : skinMat,
@@ -567,22 +705,29 @@ export function buildMonsterRig(
       }
     }
 
-    // Arms
+    // Arms with seamless shoulder/elbow spherical joints + forearm taper
     const armRadius = arch === 'giant' ? 0.085 : arch === 'skeleton' ? 0.035 : 0.056;
     const armMat = arch === 'bone_fiend' || arch === 'skeleton' ? boneMat : skinMat;
+    const elbowCapGeo = track(new THREE.SphereGeometry(armRadius * 0.92, 8, 6));
+    const handGeo = track(new THREE.SphereGeometry(armRadius * 0.95, 8, 6));
     const buildBipedArm = (side: -1 | 1, shoulder: THREE.Group, elbow: THREE.Group) => {
       shoulder.position.set(side * (0.24 * torsoWidth), 0.25, 0);
       chest.add(shoulder);
       const pauldron = new THREE.Mesh(track(new THREE.SphereGeometry(armRadius * 1.45, 8, 6)), accentMat);
       const upper = new THREE.Mesh(track(new THREE.CylinderGeometry(armRadius, armRadius * 0.85, 0.28, 8)), armMat);
       upper.position.y = -0.14;
+      upper.castShadow = true;
       shoulder.add(pauldron, upper);
 
       elbow.position.set(0, -0.28, 0);
       shoulder.add(elbow);
-      const lower = new THREE.Mesh(track(new THREE.CylinderGeometry(armRadius * 0.85, armRadius * 0.7, 0.26, 8)), armMat);
+      const elbowCap = new THREE.Mesh(elbowCapGeo, armMat);
+      const lower = new THREE.Mesh(track(new THREE.CylinderGeometry(armRadius * 0.85, armRadius * 0.68, 0.26, 8)), armMat);
       lower.position.y = -0.13;
-      elbow.add(lower);
+      lower.castShadow = true;
+      const fist = new THREE.Mesh(handGeo, clawMat);
+      fist.position.y = -0.27;
+      elbow.add(elbowCap, lower, fist);
 
       if (side === 1 && (arch === 'giant' || arch === 'bone_fiend' || arch === 'skeleton' || arch === 'shaman')) {
         const staffOrSword = new THREE.Group();
@@ -608,39 +753,78 @@ export function buildMonsterRig(
     buildBipedArm(-1, leftShoulder, leftElbow);
     buildBipedArm(1, rightShoulder, rightElbow);
 
-    // Legs (or spectral wisp tail for 'spirit')
+    // Legs (or multi-segment flowing spectral shroud + ribbons for 'spirit')
     if (arch === 'spirit') {
-      const wispTail = new THREE.Mesh(track(new THREE.ConeGeometry(0.24, 0.92, 10)), skinMat);
-      wispTail.rotation.x = Math.PI;
-      wispTail.position.y = -0.38;
-      pelvis.add(wispTail, leftHip, rightHip);
+      const wispGeo1 = track(new THREE.ConeGeometry(0.22, 0.38, 10));
+      wispGeo1.rotateX(Math.PI);
+      const wisp1 = new THREE.Mesh(wispGeo1, skinMat);
+      wisp1.position.y = -0.16;
+      tail1.position.set(0, -0.06, 0);
+      pelvis.add(tail1);
+      tail1.add(wisp1, tail2);
+
+      tail2.position.set(0, -0.32, 0);
+      const wisp2 = new THREE.Mesh(track(new THREE.ConeGeometry(0.14, 0.34, 8)), accentMat);
+      wisp2.rotation.x = Math.PI;
+      wisp2.position.y = -0.15;
+      tail2.add(wisp2, tail3);
+
+      tail3.position.set(0, -0.30, 0);
+      const wisp3 = new THREE.Mesh(track(new THREE.ConeGeometry(0.07, 0.28, 8)), skinMat);
+      wisp3.rotation.x = Math.PI;
+      wisp3.position.y = -0.12;
+      tail3.add(wisp3);
+
+      // Flowing spectral cape tendrils on leftWing / rightWing
+      const tendrilGeo = track(new THREE.ConeGeometry(0.09, 0.62, 6));
+      tendrilGeo.rotateX(Math.PI);
+      leftWing.position.set(-0.22, 0.22, -0.12);
+      rightWing.position.set(0.22, 0.22, -0.12);
+      const lTendril = new THREE.Mesh(tendrilGeo, accentMat);
+      lTendril.position.set(-0.08, -0.26, -0.06);
+      lTendril.rotation.z = -0.25;
+      const rTendril = new THREE.Mesh(tendrilGeo, accentMat);
+      rTendril.position.set(0.08, -0.26, -0.06);
+      rTendril.rotation.z = 0.25;
+      leftWing.add(lTendril, leftWingTip);
+      rightWing.add(rTendril, rightWingTip);
+      chest.add(leftWing, rightWing);
+
+      pelvis.add(leftHip, rightHip);
       leftHip.add(leftKnee);
       rightHip.add(rightKnee);
     } else {
       const legMat = arch === 'bone_fiend' || arch === 'skeleton' ? boneMat : skinMat;
       const legR = arch === 'giant' ? 0.095 : arch === 'skeleton' ? 0.038 : 0.068;
+      const kneeCapGeo = track(new THREE.SphereGeometry(legR * 0.9, 8, 6));
       const buildBipedLeg = (side: -1 | 1, hip: THREE.Group, knee: THREE.Group) => {
         hip.position.set(side * (0.12 * torsoWidth), -0.04, 0);
         pelvis.add(hip);
+        const hipCap = new THREE.Mesh(kneeCapGeo, legMat);
         const thigh = new THREE.Mesh(track(new THREE.CylinderGeometry(legR, legR * 0.84, 0.42, 8)), legMat);
         thigh.position.y = -0.21;
-        hip.add(thigh);
+        thigh.castShadow = true;
+        hip.add(hipCap, thigh);
         knee.position.set(0, -0.42, 0);
         hip.add(knee);
+        const kneeCap = new THREE.Mesh(kneeCapGeo, legMat);
         const shin = new THREE.Mesh(track(new THREE.CylinderGeometry(legR * 0.84, legR * 0.68, 0.42, 8)), legMat);
         shin.position.y = -0.21;
+        shin.castShadow = true;
         const foot = new THREE.Mesh(track(new THREE.BoxGeometry(legR * 1.8, 0.07, 0.20)), clawMat);
         foot.position.set(0, -0.44, 0.04);
-        knee.add(shin, foot);
+        knee.add(kneeCap, shin, foot);
       };
       buildBipedLeg(-1, leftHip, leftKnee);
       buildBipedLeg(1, rightHip, rightKnee);
-    }
 
-    chest.add(leftWing, rightWing);
-    pelvis.add(tail1);
-    tail1.add(tail2);
-    tail2.add(tail3);
+      chest.add(leftWing, rightWing);
+      leftWing.add(leftWingTip);
+      rightWing.add(rightWingTip);
+      pelvis.add(tail1);
+      tail1.add(tail2);
+      tail2.add(tail3);
+    }
   }
 
   // Claw / attack glow sprites
@@ -671,6 +855,7 @@ export function buildMonsterRig(
     pelvis,
     waist,
     chest,
+    neck,
     head,
     leftShoulder,
     leftElbow,
@@ -681,11 +866,14 @@ export function buildMonsterRig(
     rightHip,
     rightKnee,
     leftWing,
+    leftWingTip,
     rightWing,
+    rightWingTip,
     tail1,
     tail2,
     tail3,
     spiderLegs,
+    spiderLegKnees,
     wormSegments,
     leftClawGlow,
     rightClawGlow,

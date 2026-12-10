@@ -1,4 +1,12 @@
 import * as THREE from 'three';
+import {
+  DEFAULT_EQUIPPED_GEAR,
+  getDominantArmorTier,
+  type ArmorSetTier,
+  type EquippedGearMap,
+  type GearPieceSlot,
+  type GearSlotTier,
+} from '../progression';
 import type { ProceduralTexturePack } from '../textures';
 import type { SkillKitId, SkillSlot } from '../skills';
 import {
@@ -25,17 +33,22 @@ import {
   _tmpEuler,
   _tmpVec,
   _yAxis,
+  type ArmorMaterialPaletteRefs,
   type AttackImpactEvent,
+  type BareSlotMeshes,
   type CharacterLocomotionState,
   type CharacterRig,
   type CircleLightningSlot,
+  type Kings2Ornaments,
   type LightningRibbonSlot,
   type SkillEvent,
+  type SlotMeshes,
   smoothEnvelope,
   type WeaponMode,
 } from './types';
 import { updateCircleLightningRibbon, updateLightningRibbon } from './geometry';
 import { buildCharacterRig } from './rigBuilder';
+import { createGlbCharacterAttachment, type GlbCharacterAttachment } from './glbModels';
 import { evaluateSkillChoreography, type SkillPoseState } from './skillChoreography';
 
 export type {
@@ -52,15 +65,22 @@ export class ArticulatedCharacter {
 
   // Gear, weapon & Seraphic transformation toggle
   public armorEquipped = true;
+  public armorTier: ArmorSetTier = 'starter';
+  public equippedGear: EquippedGearMap = { ...DEFAULT_EQUIPPED_GEAR };
   public weaponMode: WeaponMode = 'sword';
   public transformed = false;
   private armorMeshes: THREE.Object3D[] = [];
   private bareMeshes: THREE.Object3D[] = [];
+  private slotMeshes!: SlotMeshes;
+  private bareSlotMeshes!: BareSlotMeshes;
+  private kings2Ornaments!: Kings2Ornaments;
   private seraphicMeshes: THREE.Object3D[] = [];
   private baseSwordMeshes: THREE.Object3D[] = [];
   private seraphicSwordMeshes: THREE.Object3D[] = [];
   private baseBowMeshes: THREE.Object3D[] = [];
   private seraphicBowMeshes: THREE.Object3D[] = [];
+  private glbAttachment: GlbCharacterAttachment | null = null;
+  private useGlbBody = false;
 
   // Transformation sequence & aura state
   private transformAnimActive = false;
@@ -77,6 +97,7 @@ export class ArticulatedCharacter {
   private bladeAuraMat!: THREE.ShaderMaterial;
   private gripRingMat!: THREE.ShaderMaterial;
   private bowStringMat!: THREE.MeshStandardMaterial;
+  private armorMaterials!: ArmorMaterialPaletteRefs;
   private featherWindUniforms = {
     uTime: { value: 0 },
     uWingFlow: { value: 1 },
@@ -103,6 +124,7 @@ export class ArticulatedCharacter {
   private attackImpactFired = false;
   private queuedAttack = false;
   private attackCooldown = 0;
+  private slideComboMode: 'none' | 'sword_spin' | 'bow_backshot' | 'bow_aimshot' = 'none';
   private combatStanceWeight = 0;
   private pelvisGaitYaw = 0;
   private bowDrawAmount = 0;
@@ -169,6 +191,9 @@ export class ArticulatedCharacter {
     this.rig = built.rig;
     this.armorMeshes = built.armorMeshes;
     this.bareMeshes = built.bareMeshes;
+    this.slotMeshes = built.slotMeshes;
+    this.bareSlotMeshes = built.bareSlotMeshes;
+    this.kings2Ornaments = built.kings2Ornaments;
     this.seraphicMeshes = built.seraphicMeshes;
     this.baseSwordMeshes = built.baseSwordMeshes;
     this.seraphicSwordMeshes = built.seraphicSwordMeshes;
@@ -179,6 +204,7 @@ export class ArticulatedCharacter {
     this.bladeAuraMat = built.bladeAuraMat;
     this.gripRingMat = built.gripRingMat;
     this.bowStringMat = built.bowStringMat;
+    this.armorMaterials = built.armorMaterials;
     this.featherWindUniforms = built.featherWindUniforms;
     this.auraParticlePhases = built.auraParticlePhases;
     this.auraParticleRadii = built.auraParticleRadii;
@@ -188,13 +214,255 @@ export class ArticulatedCharacter {
     this.spinCrescentGeo = built.spinCrescentGeo;
     this.disposables = built.disposables;
 
-    this.setArmorEquipped(true);
+    this.glbAttachment = createGlbCharacterAttachment(this.group, this.rig, () => {
+      this.useGlbBody = true;
+      this.refreshAppearanceVisibility();
+    });
+
+    this.applyEquippedGear(DEFAULT_EQUIPPED_GEAR, true);
     this.setWeaponMode('sword');
   }
 
   public setArmorEquipped(equipped: boolean): void {
     this.armorEquipped = equipped;
     this.refreshAppearanceVisibility();
+  }
+
+  private applySlotMaterialPalette(slot: GearPieceSlot, tier: GearSlotTier): void {
+    const m = this.armorMaterials;
+    if (!m) return;
+    const effective: ArmorSetTier = tier === 'none' ? 'starter' : tier;
+
+    if (slot === 'helm') {
+      if (effective === 'kings1') {
+        m.helmTrimMat.color.setHex(0xfbbf24);
+        m.helmTrimMat.emissive.setHex(0x78350f);
+        m.helmTrimMat.emissiveIntensity = 0.35;
+        m.helmSteelMat.color.setHex(0xe5e7eb);
+        m.helmSteelMat.emissive.setHex(0x451a03);
+        m.helmSteelMat.emissiveIntensity = 0.22;
+        m.helmBronzeMat.color.setHex(0xfbbf24);
+        m.helmBronzeMat.emissive.setHex(0x78350f);
+        m.helmBronzeMat.emissiveIntensity = 0.35;
+      } else if (effective === 'kings2') {
+        m.helmTrimMat.color.setHex(0xfde047);
+        m.helmTrimMat.emissive.setHex(0x0284c7);
+        m.helmTrimMat.emissiveIntensity = 0.55;
+        m.helmSteelMat.color.setHex(0xf1f5f9);
+        m.helmSteelMat.emissive.setHex(0x0369a1);
+        m.helmSteelMat.emissiveIntensity = 0.42;
+        m.helmBronzeMat.color.setHex(0xfde047);
+        m.helmBronzeMat.emissive.setHex(0x0ea5e9);
+        m.helmBronzeMat.emissiveIntensity = 0.65;
+      } else {
+        m.helmTrimMat.color.setHex(0xc2cbd4);
+        m.helmTrimMat.emissive.setHex(0x000000);
+        m.helmTrimMat.emissiveIntensity = 0;
+        m.helmSteelMat.color.setHex(0xc2cbd4);
+        m.helmSteelMat.emissive.setHex(0x000000);
+        m.helmSteelMat.emissiveIntensity = 0;
+        m.helmBronzeMat.color.setHex(0xb88b4a);
+        m.helmBronzeMat.emissive.setHex(0x000000);
+        m.helmBronzeMat.emissiveIntensity = 0;
+      }
+      return;
+    }
+
+    if (slot === 'armor') {
+      if (effective === 'kings1') {
+        m.armorSteelMat.color.setHex(0xe5e7eb);
+        m.armorSteelMat.emissive.setHex(0x451a03);
+        m.armorSteelMat.emissiveIntensity = 0.22;
+        m.armorDarkMat.color.setHex(0x1e3a8a);
+        m.armorChainMat.color.setHex(0xcbd5e1);
+        m.armorBronzeMat.color.setHex(0xfbbf24);
+        m.armorBronzeMat.emissive.setHex(0x78350f);
+        m.armorBronzeMat.emissiveIntensity = 0.35;
+        m.armorCapeMat.color.setHex(0x881337);
+      } else if (effective === 'kings2') {
+        m.armorSteelMat.color.setHex(0xf1f5f9);
+        m.armorSteelMat.emissive.setHex(0x0369a1);
+        m.armorSteelMat.emissiveIntensity = 0.42;
+        m.armorDarkMat.color.setHex(0x0c4a6e);
+        m.armorChainMat.color.setHex(0xe0f2fe);
+        m.armorBronzeMat.color.setHex(0xfde047);
+        m.armorBronzeMat.emissive.setHex(0x92400e);
+        m.armorBronzeMat.emissiveIntensity = 0.55;
+        m.armorCapeMat.color.setHex(0x1e40af);
+      } else {
+        m.armorSteelMat.color.setHex(0xc2cbd4);
+        m.armorSteelMat.emissive.setHex(0x000000);
+        m.armorSteelMat.emissiveIntensity = 0;
+        m.armorDarkMat.color.setHex(0x6f7782);
+        m.armorChainMat.color.setHex(0x9aa2ad);
+        m.armorBronzeMat.color.setHex(0xb88b4a);
+        m.armorBronzeMat.emissive.setHex(0x000000);
+        m.armorBronzeMat.emissiveIntensity = 0;
+        m.armorCapeMat.color.setHex(0x827364);
+      }
+      return;
+    }
+
+    if (slot === 'arms') {
+      if (effective === 'kings1') {
+        m.armsSteelMat.color.setHex(0xfbbf24);
+        m.armsSteelMat.emissive.setHex(0x78350f);
+        m.armsSteelMat.emissiveIntensity = 0.28;
+        m.armsDarkMat.color.setHex(0x1e3a8a);
+        m.armsChainMat.color.setHex(0xcbd5e1);
+        m.armsBronzeMat.color.setHex(0xfbbf24);
+        m.armsBronzeMat.emissive.setHex(0x78350f);
+        m.armsBronzeMat.emissiveIntensity = 0.35;
+      } else if (effective === 'kings2') {
+        m.armsSteelMat.color.setHex(0xe0f2fe);
+        m.armsSteelMat.emissive.setHex(0x0284c7);
+        m.armsSteelMat.emissiveIntensity = 0.48;
+        m.armsDarkMat.color.setHex(0x0c4a6e);
+        m.armsChainMat.color.setHex(0xe0f2fe);
+        m.armsBronzeMat.color.setHex(0xfde047);
+        m.armsBronzeMat.emissive.setHex(0x0ea5e9);
+        m.armsBronzeMat.emissiveIntensity = 0.65;
+      } else {
+        m.armsSteelMat.color.setHex(0xc2cbd4);
+        m.armsSteelMat.emissive.setHex(0x000000);
+        m.armsSteelMat.emissiveIntensity = 0;
+        m.armsDarkMat.color.setHex(0x6f7782);
+        m.armsChainMat.color.setHex(0x9aa2ad);
+        m.armsBronzeMat.color.setHex(0xb88b4a);
+        m.armsBronzeMat.emissive.setHex(0x000000);
+        m.armsBronzeMat.emissiveIntensity = 0;
+      }
+      return;
+    }
+
+    if (slot === 'boots') {
+      if (effective === 'kings1') {
+        m.bootsSteelMat.color.setHex(0xe5e7eb);
+        m.bootsSteelMat.emissive.setHex(0x451a03);
+        m.bootsSteelMat.emissiveIntensity = 0.24;
+        m.bootsDarkMat.color.setHex(0xb45309);
+      } else if (effective === 'kings2') {
+        m.bootsSteelMat.color.setHex(0xf1f5f9);
+        m.bootsSteelMat.emissive.setHex(0x0369a1);
+        m.bootsSteelMat.emissiveIntensity = 0.45;
+        m.bootsDarkMat.color.setHex(0xfde047);
+      } else {
+        m.bootsSteelMat.color.setHex(0xc2cbd4);
+        m.bootsSteelMat.emissive.setHex(0x000000);
+        m.bootsSteelMat.emissiveIntensity = 0;
+        m.bootsDarkMat.color.setHex(0x6f7782);
+      }
+      return;
+    }
+
+    if (slot === 'ring') {
+      if (effective === 'kings2') {
+        m.ringMat.color.setHex(0x7dd3fc);
+        m.ringMat.emissive.setHex(0x0ea5e9);
+        m.ringMat.emissiveIntensity = 1.1;
+      } else if (effective === 'kings1') {
+        m.ringMat.color.setHex(0xfbbf24);
+        m.ringMat.emissive.setHex(0xb45309);
+        m.ringMat.emissiveIntensity = 0.55;
+      } else {
+        m.ringMat.color.setHex(0xcbd5e1);
+        m.ringMat.emissive.setHex(0x000000);
+        m.ringMat.emissiveIntensity = 0;
+      }
+      return;
+    }
+
+    if (slot === 'neck') {
+      if (effective === 'kings2') {
+        m.neckMat.color.setHex(0xbae6fd);
+        m.neckMat.emissive.setHex(0x38bdf8);
+        m.neckMat.emissiveIntensity = 1.25;
+      } else if (effective === 'kings1') {
+        m.neckMat.color.setHex(0xfde047);
+        m.neckMat.emissive.setHex(0xd97706);
+        m.neckMat.emissiveIntensity = 0.6;
+      } else {
+        m.neckMat.color.setHex(0x94a3b8);
+        m.neckMat.emissive.setHex(0x0ea5e9);
+        m.neckMat.emissiveIntensity = 0.25;
+      }
+      return;
+    }
+
+    if (slot === 'sword') {
+      if (effective === 'kings1') {
+        m.swordBladeMat.color.setHex(0xfef08a);
+        m.swordBladeMat.emissive.setHex(0x92400e);
+        m.swordBladeMat.emissiveIntensity = 0.35;
+        m.swordGuardMat.color.setHex(0xfbbf24);
+        m.swordGuardMat.emissive.setHex(0x78350f);
+        m.swordGuardMat.emissiveIntensity = 0.35;
+        m.shieldBodyMat.color.setHex(0xeab308);
+      } else if (effective === 'kings2') {
+        m.swordBladeMat.color.setHex(0xe0f2fe);
+        m.swordBladeMat.emissive.setHex(0x0ea5e9);
+        m.swordBladeMat.emissiveIntensity = 0.85;
+        m.swordGuardMat.color.setHex(0xfde047);
+        m.swordGuardMat.emissive.setHex(0x92400e);
+        m.swordGuardMat.emissiveIntensity = 0.48;
+        m.shieldBodyMat.color.setHex(0x38bdf8);
+      } else {
+        m.swordBladeMat.color.setHex(0xdbe3eb);
+        m.swordBladeMat.emissive.setHex(0x000000);
+        m.swordBladeMat.emissiveIntensity = 0;
+        m.swordGuardMat.color.setHex(0xb88b4a);
+        m.swordGuardMat.emissive.setHex(0x000000);
+        m.swordGuardMat.emissiveIntensity = 0;
+        m.shieldBodyMat.color.setHex(0x9099a4);
+      }
+      return;
+    }
+
+    if (slot === 'bow') {
+      if (effective === 'kings1') {
+        m.bowStaveMat.color.setHex(0xd97706);
+        m.bowTrimMat.color.setHex(0xfbbf24);
+        m.bowTrimMat.emissive.setHex(0x78350f);
+        m.bowTrimMat.emissiveIntensity = 0.35;
+      } else if (effective === 'kings2') {
+        m.bowStaveMat.color.setHex(0xe0f2fe);
+        m.bowTrimMat.color.setHex(0xfde047);
+        m.bowTrimMat.emissive.setHex(0x0ea5e9);
+        m.bowTrimMat.emissiveIntensity = 0.65;
+      } else {
+        m.bowStaveMat.color.setHex(0x9e714c);
+        m.bowTrimMat.color.setHex(0xb88b4a);
+        m.bowTrimMat.emissive.setHex(0x000000);
+        m.bowTrimMat.emissiveIntensity = 0;
+      }
+    }
+  }
+
+  public applyEquippedGear(gear: EquippedGearMap, armorEquipped?: boolean): void {
+    this.equippedGear = { ...gear };
+    if (armorEquipped !== undefined) {
+      this.armorEquipped = armorEquipped;
+    }
+    this.armorTier = getDominantArmorTier(this.equippedGear);
+    const slots: GearPieceSlot[] = ['helm', 'armor', 'arms', 'boots', 'ring', 'neck', 'sword', 'bow'];
+    for (const s of slots) {
+      this.applySlotMaterialPalette(s, this.equippedGear[s]);
+    }
+    this.refreshAppearanceVisibility();
+  }
+
+  public setArmorTier(tier: ArmorSetTier): void {
+    this.armorTier = tier;
+    this.applyEquippedGear({
+      helm: tier,
+      armor: tier,
+      arms: tier,
+      boots: tier,
+      ring: tier,
+      neck: tier,
+      sword: tier,
+      bow: tier,
+    });
   }
 
   public setWeaponMode(mode: WeaponMode): void {
@@ -365,18 +633,42 @@ export class ArticulatedCharacter {
     this.bowAimPitch = THREE.MathUtils.clamp(pitch, -0.78, 0.55);
   }
 
+  public syncTransformState(transformed: boolean): void {
+    this.transformed = transformed;
+    this.transformAnimActive = false;
+    this.refreshAppearanceVisibility();
+  }
+
+  public forceTriggerSkill(slot: SkillSlot): void {
+    this.skillCooldowns[slot - 1] = 0;
+    this.skillActive = false;
+    this.triggerSkill(slot);
+  }
+
+  private hideProceduralBodyRecursive(obj: THREE.Object3D): void {
+    if (
+      obj === this.rig.swordGroup ||
+      obj === this.rig.leftSwordGroup ||
+      obj === this.rig.shieldGroup ||
+      obj === this.rig.bowGroup ||
+      obj === this.rig.quiverGroup ||
+      obj === this.rig.leftWingRoot ||
+      obj === this.rig.rightWingRoot
+    ) {
+      return;
+    }
+    if (obj instanceof THREE.Mesh) {
+      obj.visible = false;
+    }
+    for (let i = 0; i < obj.children.length; i++) {
+      this.hideProceduralBodyRecursive(obj.children[i]);
+    }
+  }
+
   private refreshAppearanceVisibility(): void {
     const showSeraph = this.transformed;
-    const showNormalArmor = !showSeraph && this.armorEquipped;
-    const showBare = !showSeraph && !this.armorEquipped;
     const useBow = this.weaponMode === 'bow';
 
-    for (const m of this.armorMeshes) {
-      m.visible = showNormalArmor;
-    }
-    for (const m of this.bareMeshes) {
-      m.visible = showBare;
-    }
     for (const m of this.seraphicMeshes) {
       m.visible = showSeraph;
     }
@@ -393,22 +685,62 @@ export class ArticulatedCharacter {
       m.visible = showSeraph;
     }
 
+    if (this.useGlbBody && this.glbAttachment) {
+      this.glbAttachment.applyAppearance(this.equippedGear, this.armorEquipped, showSeraph);
+      this.hideProceduralBodyRecursive(this.rig.pelvis);
+      this.rig.leftWingRoot.visible = showSeraph;
+      this.rig.rightWingRoot.visible = showSeraph;
+    } else if (this.slotMeshes && this.bareSlotMeshes && this.kings2Ornaments) {
+      const armorSlots: Array<'helm' | 'armor' | 'arms' | 'boots'> = ['helm', 'armor', 'arms', 'boots'];
+      for (const s of armorSlots) {
+        const pieceEquipped = !showSeraph && this.armorEquipped && this.equippedGear[s] !== 'none';
+        const showStarterPiece = !showSeraph && !pieceEquipped;
+        const isKings2 = pieceEquipped && this.equippedGear[s] === 'kings2';
+
+        for (const m of this.slotMeshes[s]) {
+          m.visible = pieceEquipped;
+        }
+        for (const m of this.bareSlotMeshes[s]) {
+          m.visible = showStarterPiece;
+        }
+        for (const m of this.kings2Ornaments[s]) {
+          m.visible = isKings2;
+        }
+      }
+      for (const m of this.slotMeshes.ring) {
+        m.visible = !showSeraph && this.equippedGear.ring !== 'none';
+      }
+      for (const m of this.slotMeshes.neck) {
+        m.visible = !showSeraph && this.equippedGear.neck !== 'none';
+      }
+    } else {
+      const showNormalArmor = !showSeraph && this.armorEquipped;
+      for (const m of this.armorMeshes) {
+        m.visible = showNormalArmor;
+      }
+      for (const m of this.bareMeshes) {
+        m.visible = !showSeraph && !this.armorEquipped;
+      }
+    }
+
     if (this.bowStringMat) {
       this.bowStringMat.emissive.setHex(showSeraph ? 0xbae6fd : 0x38bdf8);
       this.bowStringMat.emissiveIntensity = showSeraph ? 1.55 : 0.75;
     }
 
     if (this.rig) {
-      this.rig.swordGroup.visible = (showSeraph || showNormalArmor) && !useBow;
+      const hasSwordGear = showSeraph || this.equippedGear.sword !== 'none';
+      const hasBowGear = showSeraph || this.equippedGear.bow !== 'none';
+      this.rig.swordGroup.visible = hasSwordGear && !useBow;
       this.rig.leftSwordGroup.visible = showSeraph && !useBow;
-      this.rig.shieldGroup.visible = showNormalArmor && !useBow && !this.shieldHiddenForThrow;
-      this.rig.bowGroup.visible = useBow;
+      this.rig.shieldGroup.visible = !showSeraph && hasSwordGear && !useBow && !this.shieldHiddenForThrow;
+      this.rig.bowGroup.visible = useBow && hasBowGear;
       this.rig.bowGripAuraGroup.visible = showSeraph && useBow;
-      this.rig.quiverGroup.visible = useBow;
+      this.rig.quiverGroup.visible = useBow && hasBowGear;
     }
   }
 
-  public triggerAttack(): boolean {
+  public triggerAttack(bowHasLockedTarget = false): boolean {
     if (
       this.dead ||
       this.transformAnimActive ||
@@ -419,8 +751,10 @@ export class ArticulatedCharacter {
     ) {
       return false;
     }
-    if (this.slideActive) {
+    const wasSliding = this.slideActive;
+    if (wasSliding) {
       this.slideActive = false;
+      this.attackCooldown = 0;
     }
     if (this.attackActive) {
       if (this.weaponMode !== 'bow' && this.attackProgress > 0.44) {
@@ -428,9 +762,9 @@ export class ArticulatedCharacter {
       }
       return false;
     }
-    if (this.attackCooldown > 0) return false;
+    if (!wasSliding && this.attackCooldown > 0) return false;
 
-    this.startAttack();
+    this.startAttack(wasSliding, bowHasLockedTarget);
     return true;
   }
 
@@ -596,6 +930,12 @@ export class ArticulatedCharacter {
     this.refreshAppearanceVisibility();
   }
 
+  public resetForAccountLoad(): void {
+    this.transformed = false;
+    this.transformToSeraphic = false;
+    this.revive();
+  }
+
   public setAirborneState(grounded: boolean, verticalVel: number, landedJustNow: boolean): void {
     this.isGrounded = grounded;
     this.verticalVel = verticalVel;
@@ -610,15 +950,27 @@ export class ArticulatedCharacter {
     }
   }
 
-  private startAttack(): void {
+  private startAttack(fromSlide = false, bowHasLockedTarget = false): void {
     this.attackActive = true;
     this.attackProgress = 0;
     this.attackImpactFired = false;
     this.queuedAttack = false;
+    this.slideComboMode = 'none';
+
     if (this.weaponMode === 'bow') {
       this.comboStep = 1;
       this.currentCombo = 1;
-      this.attackDuration = 0.72;
+      if (fromSlide) {
+        this.slideComboMode = bowHasLockedTarget ? 'bow_aimshot' : 'bow_backshot';
+        this.attackDuration = bowHasLockedTarget ? 0.56 : 0.64;
+      } else {
+        this.attackDuration = 0.72;
+      }
+    } else if (fromSlide) {
+      this.slideComboMode = 'sword_spin';
+      this.comboStep = 2;
+      this.currentCombo = 2;
+      this.attackDuration = 0.66;
     } else {
       this.comboStep = (this.comboStep % 3) + 1;
       this.currentCombo = this.comboStep;
@@ -702,85 +1054,93 @@ export class ArticulatedCharacter {
     const idleW = 1 - THREE.MathUtils.clamp(this.moveBlend, 0, 1);
 
     const isBow = this.weaponMode === 'bow';
-    const hasWeaponGear = this.armorEquipped || this.transformed || isBow;
+    const hasSwordWeapon = this.transformed || this.equippedGear.sword !== 'none';
+    const hasArmorStance =
+      this.transformed ||
+      (this.armorEquipped &&
+        (this.equippedGear.helm !== 'none' ||
+          this.equippedGear.armor !== 'none' ||
+          this.equippedGear.arms !== 'none' ||
+          this.equippedGear.boots !== 'none'));
+    const hasWeaponGear = hasArmorStance || hasSwordWeapon || isBow;
 
     // 1. BIOMECHANICAL LOWER-BODY GAIT & WIDE-STANCE CROUCH
     const s = Math.sin(this.gaitPhase);
     const c = Math.cos(this.gaitPhase);
     const activeGait = walkW + runW;
 
-    const hipAmp = walkW * 0.44 + runW * 0.84;
-    const kneeMax = walkW * 0.82 + runW * 1.42;
+    const hipAmp = walkW * 0.42 + runW * 0.7;
+    const kneeMax = walkW * 0.78 + runW * 1.18;
 
-    const idleHipLeftX = hasWeaponGear ? -0.22 : -0.09;
-    const idleHipRightX = hasWeaponGear ? -0.18 : -0.07;
-    const idleKneeLeft = hasWeaponGear ? 0.42 : 0.18;
-    const idleKneeRight = hasWeaponGear ? 0.38 : 0.16;
-    const idleSpread = hasWeaponGear ? 0.155 : 0.095;
+    const idleHipLeftX = hasWeaponGear ? -0.2 : -0.09;
+    const idleHipRightX = hasWeaponGear ? -0.16 : -0.07;
+    const idleKneeLeft = hasWeaponGear ? 0.38 : 0.18;
+    const idleKneeRight = hasWeaponGear ? 0.34 : 0.16;
+    const idleSpread = hasWeaponGear ? 0.145 : 0.105;
 
-    let leftHipX = (-s * hipAmp - Math.max(0, -s) * 0.08 * activeGait) + idleW * idleHipLeftX;
-    let rightHipX = (s * hipAmp - Math.max(0, s) * 0.08 * activeGait) + idleW * idleHipRightX;
-    let leftHipZ = -(idleSpread * idleW + 0.06 * activeGait);
-    let rightHipZ = idleSpread * idleW + 0.06 * activeGait;
-    let leftHipY = -(0.12 * idleW + 0.05 * activeGait);
-    let rightHipY = 0.15 * idleW + 0.05 * activeGait;
+    let leftHipX = (-s * hipAmp - Math.max(0, -s) * 0.06 * activeGait) + idleW * idleHipLeftX;
+    let rightHipX = (s * hipAmp - Math.max(0, s) * 0.06 * activeGait) + idleW * idleHipRightX;
+    let leftHipZ = -(idleSpread * idleW + 0.055 * activeGait);
+    let rightHipZ = idleSpread * idleW + 0.055 * activeGait;
+    let leftHipY = -(0.11 * idleW + 0.04 * activeGait);
+    let rightHipY = 0.14 * idleW + 0.04 * activeGait;
 
     let leftKneeSwing =
       Math.max(0, c) * kneeMax +
-      Math.max(0, -s) * 0.22 * activeGait +
+      Math.max(0, -s) * 0.18 * activeGait +
       idleW * idleKneeLeft;
     let rightKneeSwing =
       Math.max(0, -c) * kneeMax +
-      Math.max(0, s) * 0.22 * activeGait +
+      Math.max(0, s) * 0.18 * activeGait +
       idleW * idleKneeRight;
 
-    const leftPushOff = Math.max(0, s) * (walkW * 0.34 + runW * 0.58);
-    const rightPushOff = Math.max(0, -s) * (walkW * 0.34 + runW * 0.58);
-    const gaitAnkleLeft = leftPushOff - Math.max(0, -s) * 0.15 * activeGait - leftKneeSwing * 0.18;
-    const gaitAnkleRight = rightPushOff - Math.max(0, s) * 0.15 * activeGait - rightKneeSwing * 0.18;
+    const leftPushOff = Math.max(0, s) * (walkW * 0.32 + runW * 0.5);
+    const rightPushOff = Math.max(0, -s) * (walkW * 0.32 + runW * 0.5);
+    const gaitAnkleLeft = leftPushOff - Math.max(0, -s) * 0.14 * activeGait - leftKneeSwing * 0.18;
+    const gaitAnkleRight = rightPushOff - Math.max(0, s) * 0.14 * activeGait - rightKneeSwing * 0.18;
     let leftAnkleX = idleW * -(idleHipLeftX + idleKneeLeft) + activeGait * gaitAnkleLeft;
     let rightAnkleX = idleW * -(idleHipRightX + idleKneeRight) + activeGait * gaitAnkleRight;
 
-    const bounce = Math.abs(Math.sin(this.gaitPhase)) * (walkW * 0.032 + runW * 0.078);
+    const bounce = Math.abs(Math.sin(this.gaitPhase)) * (walkW * 0.028 + runW * 0.062);
     const breathBob = Math.sin(this.idleTime * 2.0) * 0.006 * idleW;
-    const targetPelvisX = c * 0.020 * walkW + c * 0.012 * runW;
+    const targetPelvisX = c * 0.018 * walkW + c * 0.01 * runW;
 
-    let pelvisYaw = s * (walkW * 0.08 + runW * 0.13) + idleW * (this.armorEquipped ? -0.10 : 0);
-    let pelvisRoll = c * (walkW * 0.032 + runW * 0.044) - this.smoothedYawRate * 0.026 * activeGait;
+    let pelvisYaw = s * (walkW * 0.075 + runW * 0.115) + idleW * (hasSwordWeapon ? -0.1 : 0);
+    let pelvisRoll = c * (walkW * 0.028 + runW * 0.038) - this.smoothedYawRate * 0.024 * activeGait;
 
     // 2. UPPER BODY & READY POSTURE
-    let spineLeanX = walkW * 0.06 + runW * 0.22 + idleW * (hasWeaponGear ? 0.08 : 0.03);
-    let spineTwistY = -s * (walkW * 0.095 + runW * 0.19) + idleW * (hasWeaponGear ? 0.12 : 0);
+    let spineLeanX = walkW * 0.06 + runW * 0.19 + idleW * (hasWeaponGear ? 0.07 : 0.03);
+    let spineTwistY = -s * (walkW * 0.09 + runW * 0.16) + idleW * (hasWeaponGear ? 0.11 : 0);
     let spineSideZ = 0;
 
-    const armAmp = walkW * 0.36 + runW * 0.78;
+    const armAmp = walkW * 0.34 + runW * 0.68;
     let leftShoulderX = isBow
-      ? -0.45 * idleW + (s * armAmp * 0.4 - 0.38 * activeGait)
-      : this.armorEquipped
-        ? -0.34 * idleW + (s * armAmp * 0.45 - 0.25 * activeGait)
+      ? -0.45 * idleW + (s * armAmp * 0.4 - 0.36 * activeGait)
+      : hasSwordWeapon
+        ? -0.34 * idleW + (s * armAmp * 0.45 - 0.24 * activeGait)
         : s * armAmp + idleW * (Math.sin(this.idleTime * 1.7) * 0.02);
-    let leftShoulderZ = isBow ? -0.18 : this.armorEquipped ? -0.16 : -(0.12 * idleW + 0.14 * walkW + 0.18 * runW);
-    let leftShoulderY = isBow ? 0.12 : this.armorEquipped ? 0.28 : 0;
+    let leftShoulderZ = isBow ? -0.18 : hasSwordWeapon ? -0.16 : -(0.12 * idleW + 0.14 * walkW + 0.16 * runW);
+    let leftShoulderY = isBow ? 0.12 : hasSwordWeapon ? 0.26 : 0;
     let leftElbowX = isBow
-      ? -(0.45 * idleW + 0.58 * walkW + 0.78 * runW)
-      : this.armorEquipped
-        ? -(0.62 * idleW + 0.74 * walkW + 1.05 * runW)
-        : -(idleW * 0.14 + walkW * 0.36 + runW * 1.38);
+      ? -(0.44 * idleW + 0.56 * walkW + 0.74 * runW)
+      : hasSwordWeapon
+        ? -(0.58 * idleW + 0.72 * walkW + 0.96 * runW)
+        : -(idleW * 0.14 + walkW * 0.36 + runW * 1.18);
 
     let rightShoulderX = isBow
-      ? -0.18 * idleW + (-s * armAmp * 0.55 - 0.16 * activeGait)
-      : this.armorEquipped
-        ? -0.12 * idleW + (-s * armAmp * 0.75 - 0.12 * activeGait)
+      ? -0.18 * idleW + (-s * armAmp * 0.52 - 0.15 * activeGait)
+      : hasSwordWeapon
+        ? -0.12 * idleW + (-s * armAmp * 0.72 - 0.12 * activeGait)
         : -s * armAmp + idleW * (-Math.sin(this.idleTime * 1.7) * 0.02);
-    let rightShoulderZ = hasWeaponGear ? 0.18 : 0.12 * idleW + 0.14 * walkW + 0.18 * runW;
-    let rightShoulderY = isBow ? 0.08 : this.armorEquipped ? -0.1 : 0;
+    let rightShoulderZ = hasWeaponGear ? 0.18 : 0.12 * idleW + 0.14 * walkW + 0.16 * runW;
+    let rightShoulderY = isBow ? 0.08 : hasSwordWeapon ? -0.1 : 0;
     let rightElbowX = isBow
-      ? -(0.52 * idleW + 0.65 * walkW + 0.92 * runW)
-      : this.armorEquipped
-        ? -(0.48 * idleW + 0.56 * walkW + 1.02 * runW)
-        : -(idleW * 0.14 + walkW * 0.36 + runW * 1.38);
+      ? -(0.50 * idleW + 0.62 * walkW + 0.86 * runW)
+      : hasSwordWeapon
+        ? -(0.46 * idleW + 0.54 * walkW + 0.94 * runW)
+        : -(idleW * 0.14 + walkW * 0.36 + runW * 1.18);
 
-    let rightWristX = this.armorEquipped && !isBow ? -0.22 : 0;
+    let rightWristX = hasSwordWeapon && !isBow ? -0.22 : 0;
     let rightWristY = 0;
     let rightWristZ = 0;
     let leftWristX = 0;
@@ -971,7 +1331,55 @@ export class ArticulatedCharacter {
             ? smoothEnvelope((p - 0.24) / 0.30)
             : 1 - smoothEnvelope((p - 0.54) / 0.46);
 
-      if (isBow) {
+      if (isBow && (this.slideComboMode === 'bow_backshot' || this.slideComboMode === 'bow_aimshot')) {
+        // SLIDE + BOW ATTACK: If a target is locked, turn toward the target and brace-shoot directly; otherwise whip 180° backward
+        const isAimedSlideShot = this.slideComboMode === 'bow_aimshot';
+        const stanceW = this.combatStanceWeight;
+        const whipIn = p < 0.34 ? smoothEnvelope(p / 0.34) : p < 0.68 ? 1 : 1 - smoothEnvelope((p - 0.68) / 0.32);
+        const holdAim = whipIn;
+        const drawCurve =
+          p < 0.38
+            ? 0.18 + 0.82 * smoothEnvelope(p / 0.38)
+            : p < 0.45
+              ? 1.0
+              : Math.max(0, 1 - smoothEnvelope((p - 0.45) / 0.08));
+        bowRecoilFollow = p > 0.45 && p < 0.72 ? Math.sin(((p - 0.45) / 0.27) * Math.PI) : 0;
+
+        this.bowDrawAmount = drawCurve;
+        bowIkTarget = holdAim;
+        const slidePulse = p < 0.42 ? Math.sin((p / 0.42) * Math.PI) : 0;
+        targetCombatForwardSpeed = isAimedSlideShot ? 0 : 8.4 * slidePulse;
+        spinYawAdditive = isAimedSlideShot ? 0 : Math.PI * whipIn;
+        if (p > 0.78) {
+          nockArrowScale = smoothEnvelope((p - 0.78) / 0.22);
+        }
+
+        leftHipX = THREE.MathUtils.lerp(leftHipX, -0.58 * holdAim, stanceW);
+        rightHipX = THREE.MathUtils.lerp(rightHipX, 0.38 * holdAim, stanceW);
+        leftKneeSwing = THREE.MathUtils.lerp(leftKneeSwing, 0.92 * holdAim, stanceW);
+        rightKneeSwing = THREE.MathUtils.lerp(rightKneeSwing, 0.42 * holdAim, stanceW);
+        customPelvisYOverride = THREE.MathUtils.lerp(0.92, 0.68, whipIn);
+
+        pelvisYaw = 0.28 * holdAim;
+        spineTwistY = 0.62 * holdAim;
+        spineLeanX = 0.16 * holdAim - 0.06 * bowRecoilFollow;
+        bowHeadYawOverride = -(pelvisYaw * 0.40 + spineTwistY * 0.88);
+        bowHeadPitchOverride = -this.bowAimPitch * 0.85;
+
+        leftShoulderX = -1.50 * holdAim - this.bowAimPitch * holdAim;
+        leftShoulderZ = -0.95 * holdAim;
+        leftShoulderY = 0.14 * holdAim;
+        leftElbowX = -0.14 * holdAim;
+        leftWristY = 0;
+
+        if (p > 0.40 && p < 0.74) {
+          const rWave = Math.sin(((p - 0.40) / 0.34) * Math.PI);
+          targetSlashPulse = rWave * 0.85;
+          targetSlashLight = rWave * 8.4;
+          this.rig.slashLight.color.setHex(0x7ef9ff);
+          this.rig.slashLight.position.set(0.0, 1.38, -0.95);
+        }
+      } else if (isBow) {
         const stanceW = this.combatStanceWeight;
         const holdAim = p < 0.78 ? smoothEnvelope(p / 0.24) : 1 - smoothEnvelope((p - 0.78) / 0.22);
         const drawCurve =
@@ -1026,7 +1434,7 @@ export class ArticulatedCharacter {
           this.rig.slashLight.color.setHex(0x7ef9ff);
           this.rig.slashLight.position.set(0.0, 1.42, 0.95);
         }
-      } else if (this.armorEquipped || this.transformed) {
+      } else if (hasSwordWeapon) {
         if (this.comboStep === 1) {
           const stanceW = this.combatStanceWeight * (0.58 + 0.42 * hipDrive);
           const stepPulse = p > 0.12 && p < 0.42 ? Math.sin(((p - 0.12) / 0.30) * Math.PI) : 0;
@@ -1120,7 +1528,8 @@ export class ArticulatedCharacter {
           const spinActive = p > 0.15 && p < 0.76 ? Math.sin(((p - 0.15) / 0.61) * Math.PI) : 0;
           const settle = p > 0.68 ? smoothEnvelope((p - 0.68) / 0.32) : 0;
 
-          targetCombatForwardSpeed = 1.85 * spinActive;
+          targetCombatForwardSpeed =
+            this.slideComboMode === 'sword_spin' ? 7.4 * spinActive : 1.85 * spinActive;
 
           spinYawAdditive = -Math.PI * 2 * spinProg;
           pelvisYaw = 0.30 * coil * (1 - spinProg);
@@ -1463,12 +1872,12 @@ export class ArticulatedCharacter {
       pelvisYaw = 0;
       pelvisRoll = 0;
 
-      leftHipX = THREE.MathUtils.lerp(-1.24, -0.58, diveEase);
-      rightHipX = THREE.MathUtils.lerp(-1.16, 0.22, diveEase);
+      leftHipX = THREE.MathUtils.lerp(-1.12, -0.58, diveEase);
+      rightHipX = THREE.MathUtils.lerp(-1.06, 0.22, diveEase);
       leftHipZ = -0.20;
       rightHipZ = 0.20;
-      leftKneeSwing = THREE.MathUtils.lerp(1.94, 1.04, diveEase);
-      rightKneeSwing = THREE.MathUtils.lerp(1.88, 0.64, diveEase);
+      leftKneeSwing = THREE.MathUtils.lerp(1.58, 1.04, diveEase);
+      rightKneeSwing = THREE.MathUtils.lerp(1.52, 0.64, diveEase);
       leftAnkleX = THREE.MathUtils.lerp(0.36, 0.22, diveEase);
       rightAnkleX = THREE.MathUtils.lerp(0.36, 0.28, diveEase);
 
@@ -2008,8 +2417,7 @@ export class ArticulatedCharacter {
     this.rig.chest.rotation.y = THREE.MathUtils.damp(this.rig.chest.rotation.y, spineTwistY * 0.55, 15, dt);
     this.rig.chest.rotation.z = THREE.MathUtils.damp(this.rig.chest.rotation.z, spineSideZ * 0.55, 13, dt);
 
-    const breathScale = 1 + Math.sin(this.idleTime * 2.0) * 0.012;
-    this.rig.chest.scale.set(breathScale, 1, breathScale);
+    this.rig.chest.scale.set(1, 1, 1);
 
     const totalLookPitch =
       bowHeadPitchOverride !== null
@@ -2138,7 +2546,11 @@ export class ArticulatedCharacter {
     // Trigger attack impact / arrow release
     if (this.attackActive) {
       const p = Math.min(this.attackProgress, 1);
-      const impactTime = isBow ? 0.54 : this.comboStep === 2 ? 0.40 : this.comboStep === 3 ? 0.39 : 0.36;
+      const isBowBackshot = isBow && this.slideComboMode === 'bow_backshot';
+      const isBowSlideAim = isBow && this.slideComboMode === 'bow_aimshot';
+      const isSwordSlideSpin = !isBow && this.slideComboMode === 'sword_spin';
+      const impactTime =
+        isBowBackshot || isBowSlideAim ? 0.44 : isBow ? 0.54 : this.comboStep === 2 ? 0.40 : this.comboStep === 3 ? 0.39 : 0.36;
       if (p >= impactTime && !this.attackImpactFired) {
         this.attackImpactFired = true;
         if (onAttackImpact) {
@@ -2146,28 +2558,34 @@ export class ArticulatedCharacter {
           if (isBow) {
             this.rig.nockedArrow.updateMatrixWorld(true);
             _tmpVec.set(0, 0, 0.38).applyMatrix4(this.rig.nockedArrow.matrixWorld);
-            _nockWorldMat.copy(this.rig.nockedArrow.matrixWorld);
-            _nockWorldQuat.setFromRotationMatrix(_nockWorldMat);
-            _tmpDir.set(0, 0, 1).applyQuaternion(_nockWorldQuat).normalize();
+            if (isBowBackshot) {
+              _tmpDir.set(0, 0, -1).applyQuaternion(this.group.quaternion).normalize();
+            } else {
+              _nockWorldMat.copy(this.rig.nockedArrow.matrixWorld);
+              _nockWorldQuat.setFromRotationMatrix(_nockWorldMat);
+              _tmpDir.set(0, 0, 1).applyQuaternion(_nockWorldQuat).normalize();
+            }
             this.rig.nockedArrow.visible = false;
           } else {
             _tmpDir.set(0, 0, 1).applyQuaternion(this.group.quaternion).normalize();
-            const reachForward = this.comboStep === 3 ? 1.85 : this.comboStep === 2 ? 0.55 : 1.48;
-            _tmpVec.copy(this.group.position).addScaledVector(_tmpDir, this.armorEquipped || this.transformed ? reachForward : 1.08);
+            const reachForward = isSwordSlideSpin ? 0.35 : this.comboStep === 3 ? 1.85 : this.comboStep === 2 ? 0.55 : 1.48;
+            _tmpVec.copy(this.group.position).addScaledVector(_tmpDir, hasSwordWeapon ? reachForward : 1.08);
             _tmpVec.y += 1.25;
           }
           onAttackImpact({
             worldOrigin: _tmpVec.clone(),
             forwardDir: _tmpDir.clone(),
             comboStep: this.comboStep,
-            isShieldBash: !isBow && (this.armorEquipped || this.transformed) && this.comboStep === 3,
+            isShieldBash: !isBow && hasSwordWeapon && this.comboStep === 3,
             weapon: this.weaponMode,
+            isSlideCombo: isBowBackshot || isBowSlideAim || isSwordSlideSpin,
           });
         }
       }
 
       if (p >= 1) {
         this.attackActive = false;
+        this.slideComboMode = 'none';
         this.attackCooldown = 0.04;
         if (this.queuedAttack) {
           this.startAttack();
@@ -2424,9 +2842,12 @@ export class ArticulatedCharacter {
       this.auraLightIntensity = 0;
       this.rig.auraLight.intensity = 0;
     }
+
+    this.glbAttachment?.syncBonesFromRig(this.rig);
   }
 
   public dispose(): void {
+    this.glbAttachment?.dispose();
     this.disposables.forEach((d) => d.dispose());
   }
 }

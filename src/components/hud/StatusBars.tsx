@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Maximize2, RotateCcw } from 'lucide-react';
-import type { HudSnapshot } from '../../game/GameEngine';
-import { MONSTER_TIER_STATS } from '../../game/progression';
+import { Maximize2, RotateCcw, Sparkles } from 'lucide-react';
+import type { HudSnapshot, LootDropPopup } from '../../game/GameEngine';
+import { getSetPieceIconPath } from '../../game/inventory';
+import { ARMOR_SET_DEFS } from '../../game/progression';
 import { KnightCrestIcon, OrnateModalFrame } from './OrnateModalFrame';
 
 export const DamagePopupsLayer: React.FC<{ popups: HudSnapshot['damagePopups'] }> = React.memo(
@@ -27,6 +28,7 @@ export const DamagePopupsLayer: React.FC<{ popups: HudSnapshot['damagePopups'] }
 );
 
 interface PlayerStatusFrameProps {
+  playerName?: string;
   playerLevel: number;
   playerHp: number;
   playerMaxHp: number;
@@ -36,10 +38,12 @@ interface PlayerStatusFrameProps {
   playerDef: number;
   monstersSlain: number;
   manaHits: number;
+  highestDamage?: number;
   isDivine: boolean;
 }
 
 export const PlayerStatusFrame: React.FC<PlayerStatusFrameProps> = React.memo(({
+  playerName,
   playerLevel,
   playerHp,
   playerMaxHp,
@@ -49,10 +53,12 @@ export const PlayerStatusFrame: React.FC<PlayerStatusFrameProps> = React.memo(({
   playerDef,
   monstersSlain,
   manaHits,
+  highestDamage = 0,
   isDivine,
 }) => {
   const hpPct = Math.max(0, Math.min(100, (playerHp / Math.max(1, playerMaxHp)) * 100));
   const expPct = Math.max(0, Math.min(100, (playerExp / Math.max(1, playerExpToNext)) * 100));
+  const ascensionPct = Math.max(4, Math.min(100, (playerLevel / 50) * 100));
   const isCriticalHp = hpPct <= 28;
   const [trailHpPct, setTrailHpPct] = useState(hpPct);
 
@@ -65,9 +71,9 @@ export const PlayerStatusFrame: React.FC<PlayerStatusFrameProps> = React.memo(({
     <div
       className={`pointer-events-auto relative order-1 shrink-0 select-none ${
         isDivine ? 'drop-shadow-[0_0_12px_rgba(56,189,248,0.45)]' : 'drop-shadow-[0_6px_14px_rgba(0,0,0,0.75)]'
-      } portrait:w-[min(45vw,166px)] landscape:w-[clamp(138px,17vw,216px)]`}
+      } portrait:w-[min(48vw,182px)] landscape:w-[clamp(148px,18vw,236px)]`}
     >
-      <div className="relative aspect-[726/387] w-full">
+      <div className="relative aspect-[414/139] w-full">
         <img
           src="/ui/player-frame.webp"
           alt=""
@@ -75,26 +81,29 @@ export const PlayerStatusFrame: React.FC<PlayerStatusFrameProps> = React.memo(({
           className="pointer-events-none block h-full w-full select-none object-contain"
         />
 
-        {/* Level Crest Badge */}
-        <div className="pointer-events-none absolute left-[4.1%] top-[65.5%] flex h-[19%] w-[12.2%] items-center justify-center">
-          <span className="font-display text-[clamp(6.5px,0.82vw,9.5px)] font-extrabold leading-none text-amber-50 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-            Lv.{playerLevel}
+        {/* Bottom-Left Level Shield Badge */}
+        <div
+          title={`เลเวล ${playerLevel} / 50`}
+          className="pointer-events-none absolute left-[3.8%] top-[62.8%] flex h-[19.5%] w-[7.2%] items-center justify-center"
+        >
+          <span className="font-display text-[clamp(6px,0.72vw,9px)] font-extrabold leading-none tracking-tighter text-amber-50 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.98)]">
+            {playerLevel}
           </span>
         </div>
 
-        {/* Royal Banner Title */}
-        <div className="pointer-events-none absolute left-[53.2%] top-[12%] flex h-[20%] w-[28.5%] items-center justify-center">
+        {/* Royal Purple Velvet Name Banner */}
+        <div className="pointer-events-none absolute left-[38.8%] top-[15.8%] flex h-[20.5%] w-[50.5%] items-center justify-center px-1">
           <span
-            className={`font-display text-[clamp(7px,0.88vw,10.5px)] font-extrabold tracking-wider drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+            className={`font-display truncate text-[clamp(7px,0.88vw,11px)] font-extrabold tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
               isDivine ? 'text-sky-200' : 'text-amber-100'
             }`}
           >
-            {isDivine ? 'SERAPH' : 'KNIGHT'}
+            {playerName || (isDivine ? 'SERAPH' : 'KNIGHT')}
           </span>
         </div>
 
-        {/* HP Bar Track */}
-        <div className="pointer-events-none absolute left-[49.6%] top-[46.1%] h-[6.3%] w-[41.3%] overflow-hidden rounded-[2px]">
+        {/* Row 1: Red Heart HP Bar Track */}
+        <div className="pointer-events-none absolute left-[31.6%] top-[46.6%] h-[5.9%] w-[62.5%] overflow-hidden rounded-[2px]">
           <div
             className="absolute inset-y-0 left-0 w-full origin-left bg-amber-300/80 transition-transform duration-500 ease-out"
             style={{ transform: `scaleX(${trailHpPct / 100})` }}
@@ -110,57 +119,79 @@ export const PlayerStatusFrame: React.FC<PlayerStatusFrameProps> = React.memo(({
                   : 'linear-gradient(180deg, #ef4444 0%, #b91c1c 58%, #6b1111 100%)',
             }}
           />
-          <span className="absolute inset-0 flex items-center justify-center text-[clamp(6px,0.72vw,8.5px)] font-extrabold leading-none text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
+          <span className="absolute inset-0 flex items-center justify-center text-[clamp(5.5px,0.68vw,8.5px)] font-extrabold leading-none text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
             {playerHp}/{playerMaxHp}
           </span>
         </div>
 
-        {/* EXP Bar Track */}
-        <div className="pointer-events-none absolute left-[49.6%] top-[59.0%] h-[6.3%] w-[41.3%] overflow-hidden rounded-[2px]">
+        {/* Row 2: Gold Exp Bar Track */}
+        <div className="pointer-events-none absolute left-[31.6%] top-[60.2%] h-[5.6%] w-[62.5%] overflow-hidden rounded-[2px]">
           <div
             className="relative h-full w-full origin-left transition-transform duration-200 ease-out"
             style={{
-              transform: `scaleX(${expPct / 100})`,
-              background: 'linear-gradient(180deg, #60a5fa 0%, #2563eb 55%, #1e3a8a 100%)',
+              transform: `scaleX(${playerLevel >= 50 ? 1 : expPct / 100})`,
+              background: 'linear-gradient(180deg, #fde047 0%, #d97706 58%, #78350f 100%)',
             }}
           />
-          <span className="absolute inset-0 flex items-center justify-center text-[clamp(5.5px,0.68vw,8px)] font-bold leading-none text-sky-50 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
-            {playerExp}/{playerExpToNext}
+          <span className="absolute inset-0 flex items-center justify-center text-[clamp(5px,0.64vw,8px)] font-bold leading-none text-amber-50 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,1)]">
+            {playerLevel >= 50 ? 'MAX Lv.50' : `${playerExp}/${playerExpToNext}`}
           </span>
         </div>
 
-        {/* 4 Mini Stat Slots */}
+        {/* 5 Mini Stat Slots (matching 3423.png) */}
         <div
           title="พลังโจมตี (ATK)"
-          className="pointer-events-none absolute left-[46.4%] top-[72.8%] flex h-[11.4%] w-[6.9%] items-center justify-center"
+          className="pointer-events-none absolute left-[28.9%] top-[71.8%] flex h-[7.6%] w-[4.6%] items-center justify-center"
         >
-          <span className="text-[clamp(6px,0.7vw,8.5px)] font-extrabold leading-none text-amber-100 tabular-nums">
+          <span className="text-[clamp(5.5px,0.65vw,8px)] font-extrabold leading-none text-amber-100 tabular-nums">
             {playerAtk}
           </span>
         </div>
         <div
           title="พลังป้องกัน (DEF)"
-          className="pointer-events-none absolute left-[59.9%] top-[72.8%] flex h-[11.4%] w-[6.8%] items-center justify-center"
+          className="pointer-events-none absolute left-[37.4%] top-[71.8%] flex h-[7.6%] w-[4.6%] items-center justify-center"
         >
-          <span className="text-[clamp(6px,0.7vw,8.5px)] font-extrabold leading-none text-sky-100 tabular-nums">
+          <span className="text-[clamp(5.5px,0.65vw,8px)] font-extrabold leading-none text-sky-100 tabular-nums">
             {playerDef}
           </span>
         </div>
         <div
-          title="สังหารมอนสเตอร์"
-          className="pointer-events-none absolute left-[73.1%] top-[72.8%] flex h-[11.4%] w-[6.9%] items-center justify-center"
+          title="มอนสเตอร์ที่กำจัด"
+          className="pointer-events-none absolute left-[45.7%] top-[71.8%] flex h-[7.6%] w-[4.6%] items-center justify-center"
         >
-          <span className="text-[clamp(6px,0.7vw,8.5px)] font-extrabold leading-none text-rose-200 tabular-nums">
+          <span className="text-[clamp(5.5px,0.65vw,8px)] font-extrabold leading-none text-rose-200 tabular-nums">
             {monstersSlain}
           </span>
         </div>
         <div
-          title="คริสตัลมานา"
-          className="pointer-events-none absolute left-[86.6%] top-[72.8%] flex h-[11.4%] w-[6.9%] items-center justify-center"
+          title="คริสตัลมานา / คอมโบ"
+          className="pointer-events-none absolute left-[54.0%] top-[71.8%] flex h-[7.6%] w-[4.6%] items-center justify-center"
         >
-          <span className="text-[clamp(6px,0.7vw,8.5px)] font-extrabold leading-none text-cyan-200 tabular-nums">
+          <span className="text-[clamp(5.5px,0.65vw,8px)] font-extrabold leading-none text-amber-200 tabular-nums">
             {manaHits}
           </span>
+        </div>
+        <div
+          title="ดาเมจสูงสุด"
+          className="pointer-events-none absolute left-[62.5%] top-[71.8%] flex h-[7.6%] w-[4.6%] items-center justify-center"
+        >
+          <span className="text-[clamp(5.5px,0.65vw,8px)] font-extrabold leading-none text-emerald-200 tabular-nums">
+            {highestDamage > 0 ? highestDamage : playerLevel}
+          </span>
+        </div>
+
+        {/* Bottom Slim Gold Gauge (Ascension toward Lv.50) */}
+        <div
+          title={`ความคืบหน้าเลเวล ${playerLevel}/50`}
+          className="pointer-events-none absolute left-[25.1%] top-[82.7%] h-[3.2%] w-[69.8%] overflow-hidden rounded-[1px]"
+        >
+          <div
+            className="h-full w-full origin-left transition-transform duration-300 ease-out"
+            style={{
+              transform: `scaleX(${ascensionPct / 100})`,
+              background: 'linear-gradient(180deg, #fef08a 0%, #f59e0b 55%, #92400e 100%)',
+            }}
+          />
         </div>
       </div>
     </div>
@@ -195,7 +226,6 @@ export const BossStatusFrame: React.FC<BossStatusFrameProps> = React.memo(({
     );
   }
 
-  const tierStats = MONSTER_TIER_STATS[lockedTarget.kind];
   const barGradient = lockedTarget.isBoss
     ? 'linear-gradient(180deg, #fbbf24 0%, #dc2626 48%, #7f1d1d 100%)'
     : lockedTarget.level >= 36
@@ -207,28 +237,16 @@ export const BossStatusFrame: React.FC<BossStatusFrameProps> = React.memo(({
   const labelPrefix = lockedTarget.isBoss ? `BOSS ${lockedTarget.name}` : lockedTarget.name;
 
   return (
-    <div className="flex flex-col items-center gap-1 portrait:order-3 portrait:basis-full landscape:order-2 landscape:flex-1 landscape:items-end landscape:pr-3">
+    <div className="flex min-w-0 flex-col items-center justify-center gap-1 portrait:order-3 portrait:basis-full landscape:order-2 landscape:flex-1 landscape:items-center landscape:px-1">
       {showTarget && (
         <div
-          className={`pointer-events-auto relative flex items-center gap-1.5 select-none ${
+          className={`pointer-events-auto relative flex max-w-full items-center justify-center select-none ${
             lockedTarget.isBoss
               ? 'drop-shadow-[0_0_14px_rgba(245,158,11,0.5)]'
               : 'drop-shadow-[0_6px_14px_rgba(0,0,0,0.78)]'
           }`}
         >
-          {tierStats?.portraitUrl && (
-            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border-2 border-amber-300/85 bg-stone-950 shadow-md landscape:h-12 landscape:w-12">
-              <img
-                src={tierStats.portraitUrl}
-                alt={lockedTarget.name}
-                referrerPolicy="no-referrer"
-                draggable={false}
-                className="h-full w-full object-cover"
-              />
-            </div>
-          )}
-
-          <div className="relative portrait:w-[min(56vw,216px)] landscape:w-[clamp(176px,22vw,296px)]">
+          <div className="relative portrait:w-[min(56vw,212px)] landscape:w-[clamp(158px,20.5vw,274px)]">
             <div className="relative aspect-[670/197] w-full">
               <img
                 src="/ui/boss-frame.webp"
@@ -273,6 +291,41 @@ export const BossStatusFrame: React.FC<BossStatusFrameProps> = React.memo(({
           </span>
         </OrnateModalFrame>
       )}
+    </div>
+  );
+});
+
+export const LootDropBanner: React.FC<{ popup: LootDropPopup | null }> = React.memo(({ popup }) => {
+  if (!popup) return null;
+  const setDef = ARMOR_SET_DEFS[popup.setTier];
+  const borderClass =
+    popup.setTier === 'kings2'
+      ? 'border-sky-300/85 shadow-[0_10px_28px_rgba(56,189,248,0.45)]'
+      : popup.setTier === 'kings1'
+        ? 'border-amber-300/85 shadow-[0_10px_28px_rgba(251,191,36,0.45)]'
+        : 'border-slate-300/75 shadow-[0_8px_22px_rgba(0,0,0,0.7)]';
+
+  return (
+    <div className="pointer-events-none fixed left-1/2 top-[clamp(66px,12dvh,106px)] z-20 -translate-x-1/2">
+      <div
+        className={`flex items-center gap-2.5 rounded-xl border bg-stone-950/92 px-3 py-1.5 text-amber-50 ${borderClass}`}
+      >
+        <img
+          src={getSetPieceIconPath(popup.setTier, popup.pieceSlot ?? 'armor')}
+          alt=""
+          draggable={false}
+          className="h-9 w-9 shrink-0 rounded border border-amber-400/40 bg-stone-900 object-contain p-0.5"
+        />
+        <div className="min-w-0">
+          <div className="flex items-center gap-1 text-[11px] font-extrabold text-amber-200 sm:text-xs">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+            <span className="whitespace-nowrap">ได้รับแรร์ไอเทม: {popup.nameTh}</span>
+          </div>
+          <div className="text-[10px] font-semibold text-amber-100/80">
+            เลเวลกำหนด Lv.{popup.requiredLevel}+ · เปิดกระเป๋า (B) เพื่อสวมใส่ ({setDef.shortName})
+          </div>
+        </div>
+      </div>
     </div>
   );
 });
@@ -350,7 +403,7 @@ export const RespawnModal: React.FC<{
           <KnightCrestIcon className="h-10 w-8 drop-shadow" divine={isDivine} />
         </div>
         <p className="text-xs font-semibold text-amber-100/90 sm:text-sm">
-          อัศวินล้มลงในสมรภูมิ — พร้อมฟื้นคืนพลังอีกครั้ง
+          อัศวินล้มลงในสมรภูมิ — กลับไปฟื้นคืนพลังที่หมู่บ้านสเตมิน่า
         </p>
         <button
           type="button"
@@ -358,7 +411,7 @@ export const RespawnModal: React.FC<{
           className="knight-btn mt-3 inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-amber-200/80 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 px-6 py-2 text-sm font-extrabold text-stone-950 shadow-lg"
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          <span>เกิดใหม่</span>
+          <span>กลับไปเกิดใหม่ที่หมู่บ้าน</span>
         </button>
       </OrnateModalFrame>
     </div>

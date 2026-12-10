@@ -1,5 +1,11 @@
-import { MAX_PLAYER_LEVEL, type MonsterKind } from './progression';
-import { PLAYABLE_RADIUS, TERRAIN_SIZE } from './terrain';
+import {
+  type ArmorSetTier,
+  type EquippedGearMap,
+  type GearPieceCounts,
+  MAX_PLAYER_LEVEL,
+  type MonsterKind,
+} from './progression.ts';
+import { PLAYABLE_RADIUS, TERRAIN_SIZE } from './terrain.ts';
 
 export const VILLAGE_MAP_ID = 'village_stamina_v1';
 export const HEAVEN_FOREST_MAP_ID = 'heaven_forest_v1';
@@ -8,10 +14,35 @@ export const GHOST_WASTELAND_MAP_ID = 'ghost_wasteland_v1';
 
 // Starting map: หมู่บ้านสเตมิน่า
 export const ACTIVE_MAP_ID = VILLAGE_MAP_ID;
-export const ADMIN_EMAIL = 'aomhaha502022@gmail.com';
+export const ADMIN_EMAIL = 'lifeslow34@gmail.com';
+export const ADMIN_EMAILS: ReadonlySet<string> = new Set([
+  'lifeslow34@gmail.com',
+  'aomhaha502022@gmail.com',
+]);
+export function isAdminEmail(email: string | null | undefined): boolean {
+  return Boolean(email && ADMIN_EMAILS.has(email.toLowerCase()));
+}
 export const MAP_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
 export type MapBiome = 'village' | 'heaven_forest' | 'demon_cave' | 'ghost_wasteland';
+
+export const MAP_SCENE_IMAGES: Record<string, string> = {
+  [VILLAGE_MAP_ID]: '/src/assets/images/map_scene_village_1796758157907.jpg',
+  [HEAVEN_FOREST_MAP_ID]: '/src/assets/images/map_scene_heaven_forest_1796758157903.jpg',
+  [DEMON_CAVE_MAP_ID]: '/src/assets/images/map_scene_demon_cave_1796758158653.jpg',
+  [GHOST_WASTELAND_MAP_ID]: '/src/assets/images/map_scene_ghost_wasteland_1796758157629.jpg',
+  village: '/src/assets/images/map_scene_village_1796758157907.jpg',
+  heaven_forest: '/src/assets/images/map_scene_heaven_forest_1796758157903.jpg',
+  demon_cave: '/src/assets/images/map_scene_demon_cave_1796758158653.jpg',
+  ghost_wasteland: '/src/assets/images/map_scene_ghost_wasteland_1796758157629.jpg',
+};
+
+export const MAP_BIOME_LABELS: Record<MapBiome, string> = {
+  village: 'เขตปลอดภัย · ลานน้ำพุแห่งอัศวินและปราสาทลอยฟ้า',
+  heaven_forest: 'ผืนป่าศักดิ์สิทธิ์ · มอนสเตอร์ Lv.3 - Lv.15',
+  demon_cave: 'ถ้ำมืดใต้พิภพ · มอนสเตอร์ Lv.18 - Lv.31',
+  ghost_wasteland: 'แดนต้องคำสาป · มอนสเตอร์ Lv.36 - Lv.50',
+};
 
 export const MAP_LIMITS = {
   maxIdLength: 64,
@@ -124,11 +155,32 @@ export interface WorldMapData {
 
 export interface PlayerSaveData {
   userId: string;
+  displayName: string;
   level: number;
   exp: number;
   monstersSlain: number;
+  bossesSlain: number;
   manaHits: number;
+  highestDamage: number;
+  gold: number;
+  hpPotions: number;
+  divineElixirs: number;
+  manaShards: number;
+  beastTrophies: number;
+  bossCores: number;
+  starterSets: number;
+  kings1Sets: number;
+  kings2Sets: number;
+  pieceCounts?: GearPieceCounts;
+  equippedSet: ArmorSetTier;
+  equippedGear?: EquippedGearMap;
+  armorEquipped: boolean;
+  weaponMode: 'sword' | 'bow';
   lastMapId: string;
+  lastPosX: number;
+  lastPosZ: number;
+  lastYaw: number;
+  playerHp: number;
 }
 
 const VALID_MONSTER_KINDS: ReadonlySet<MonsterKind> = new Set([
@@ -217,7 +269,7 @@ export function buildVillageStaminaMapData(): WorldMapData {
     mapId: VILLAGE_MAP_ID,
     name: 'หมู่บ้านสเตมิน่า',
     biome: 'village',
-    version: 3,
+    version: 4,
     playableRadius: 68,
     terrainSize: TERRAIN_SIZE,
     playerSpawn: { x: 0, z: 14, yaw: round2(Math.PI) },
@@ -344,7 +396,7 @@ export function buildHeavenForestMapData(): WorldMapData {
     mapId: HEAVEN_FOREST_MAP_ID,
     name: 'ป่าใต้ภูเขาสวรรค์',
     biome: 'heaven_forest',
-    version: 3,
+    version: 4,
     playableRadius: PLAYABLE_RADIUS,
     terrainSize: TERRAIN_SIZE,
     playerSpawn: { x: 0, z: 32, yaw: round2(Math.PI) },
@@ -394,17 +446,18 @@ export function buildHeavenForestMapData(): WorldMapData {
       { kind: 'corner_cave', x: -56, z: -56, rotY: round2(Math.PI * 0.25), label: 'ปากถ้ำปีศาจ' },
       { kind: 'corner_graveyard', x: 54, z: -54, rotY: round2(-Math.PI * 0.25), label: 'สุสานป่าลึก' },
     ],
-    // Level-grouped zones: South Meadow (Lv.3) -> Mid Woods (Lv.5) -> Deep North Forest (Lv.10) -> Shrine Boss (Lv.15)
+    // Level-grouped zones (3 per point, wide sector spacing, safe distance from all portals & warp arrivals):
+    // SE Meadow (Lv.3) -> SW Woods (Lv.5) -> North Sanctuary Belt (Lv.10) -> Shrine Boss (Lv.15)
     monsterSpawns: [
-      { x: -18, z: 22, kind: 'lv3_leopard', count: 3 },
-      { x: 18, z: 22, kind: 'lv3_leopard', count: 2 },
-      { x: 28, z: 10, kind: 'lv3_leopard', count: 2 },
-      { x: -28, z: 2, kind: 'lv5_bear', count: 2 },
-      { x: 26, z: -6, kind: 'lv5_bear', count: 2 },
-      { x: -22, z: -14, kind: 'lv5_bear', count: 2 },
-      { x: -26, z: -30, kind: 'lv10_stag', count: 2 },
-      { x: 26, z: -28, kind: 'lv10_stag', count: 2 },
-      { x: 14, z: -40, kind: 'lv10_stag', count: 2 },
+      { x: 24, z: 22, kind: 'lv3_leopard', count: 3 },
+      { x: 38, z: 12, kind: 'lv3_leopard', count: 3 },
+      { x: 26, z: 2, kind: 'lv3_leopard', count: 3 },
+      { x: -24, z: 20, kind: 'lv5_bear', count: 3 },
+      { x: -38, z: 8, kind: 'lv5_bear', count: 3 },
+      { x: -25, z: -6, kind: 'lv5_bear', count: 3 },
+      { x: 20, z: -22, kind: 'lv10_stag', count: 3 },
+      { x: 12, z: -50, kind: 'lv10_stag', count: 3 },
+      { x: -16, z: -46, kind: 'lv10_stag', count: 3 },
     ],
     crystalCoords: [
       { x: 6.5, z: -9, isGolden: false },
@@ -451,7 +504,7 @@ export function buildDemonCaveMapData(): WorldMapData {
     mapId: DEMON_CAVE_MAP_ID,
     name: 'ถ้ำปีศาจ',
     biome: 'demon_cave',
-    version: 3,
+    version: 4,
     playableRadius: 68,
     terrainSize: TERRAIN_SIZE,
     playerSpawn: { x: 0, z: 30, yaw: round2(Math.PI) },
@@ -481,17 +534,18 @@ export function buildDemonCaveMapData(): WorldMapData {
       { kind: 'cave_pillar', x: -14, z: -34, rotY: 1.1 },
       { kind: 'cave_pillar', x: 14, z: -34, rotY: -1.1 },
     ],
-    // Level-grouped zones: South Cavern Mouth (Lv.18) -> Mid Spider Nest (Lv.23) -> Deep Tunnel (Lv.27) -> Altar Boss (Lv.31)
+    // Level-grouped zones (3 per point, safely clear of south portal & warp arrival at (0,30)):
+    // East Wing (Lv.18) -> West Spider Nest (Lv.23) -> Deep North Tunnel (Lv.27) -> Altar Boss (Lv.31)
     monsterSpawns: [
-      { x: -18, z: 24, kind: 'lv18_bat', count: 2 },
-      { x: 18, z: 24, kind: 'lv18_bat', count: 2 },
-      { x: -28, z: 12, kind: 'lv18_bat', count: 2 },
-      { x: -24, z: -2, kind: 'lv23_spider', count: 2 },
-      { x: 24, z: 0, kind: 'lv23_spider', count: 2 },
-      { x: 10, z: -6, kind: 'lv23_spider', count: 2 },
-      { x: -24, z: -22, kind: 'lv27_worm', count: 2 },
-      { x: 24, z: -22, kind: 'lv27_worm', count: 2 },
-      { x: -14, z: -32, kind: 'lv27_worm', count: 2 },
+      { x: 28, z: 16, kind: 'lv18_bat', count: 3 },
+      { x: 38, z: 4, kind: 'lv18_bat', count: 3 },
+      { x: 24, z: -2, kind: 'lv18_bat', count: 3 },
+      { x: -28, z: 14, kind: 'lv23_spider', count: 3 },
+      { x: -38, z: 0, kind: 'lv23_spider', count: 3 },
+      { x: -24, z: -8, kind: 'lv23_spider', count: 3 },
+      { x: -22, z: -28, kind: 'lv27_worm', count: 3 },
+      { x: 22, z: -28, kind: 'lv27_worm', count: 3 },
+      { x: 0, z: -48, kind: 'lv27_worm', count: 3 },
     ],
     crystalCoords: [
       { x: -10, z: 22, isGolden: false },
@@ -549,7 +603,7 @@ export function buildGhostWastelandMapData(): WorldMapData {
     mapId: GHOST_WASTELAND_MAP_ID,
     name: 'ป่าร้างวิญญาณ',
     biome: 'ghost_wasteland',
-    version: 3,
+    version: 4,
     playableRadius: 74,
     terrainSize: TERRAIN_SIZE,
     playerSpawn: { x: 0, z: 30, yaw: round2(Math.PI) },
@@ -579,17 +633,18 @@ export function buildGhostWastelandMapData(): WorldMapData {
       { kind: 'ghost_crypt', x: -16, z: -32, rotY: 1.3 },
       { kind: 'ghost_crypt', x: 16, z: -32, rotY: -1.3 },
     ],
-    // Level-grouped zones: South Outer Crypts (Lv.36) -> Mid Ritual Grounds (Lv.39) -> Deep North Cursed Woods (Lv.44) -> Boss (Lv.50)
+    // Level-grouped zones (3 per point, safely clear of south portal & warp arrival at (0,30)):
+    // East Bone Yard (Lv.36) -> West Ritual Ruins (Lv.39) -> Deep North Cursed Woods (Lv.44) -> Boss (Lv.50)
     monsterSpawns: [
-      { x: -18, z: 24, kind: 'lv36_skeleton', count: 2 },
-      { x: 18, z: 24, kind: 'lv36_skeleton', count: 2 },
-      { x: -28, z: 12, kind: 'lv36_skeleton', count: 2 },
-      { x: -25, z: -2, kind: 'lv39_shaman', count: 2 },
-      { x: 25, z: -2, kind: 'lv39_shaman', count: 2 },
-      { x: 12, z: 6, kind: 'lv39_shaman', count: 2 },
-      { x: -24, z: -22, kind: 'lv44_spirit', count: 2 },
-      { x: 24, z: -22, kind: 'lv44_spirit', count: 2 },
-      { x: 16, z: -34, kind: 'lv44_spirit', count: 2 },
+      { x: 28, z: 16, kind: 'lv36_skeleton', count: 3 },
+      { x: 40, z: 4, kind: 'lv36_skeleton', count: 3 },
+      { x: 26, z: -4, kind: 'lv36_skeleton', count: 3 },
+      { x: -28, z: 14, kind: 'lv39_shaman', count: 3 },
+      { x: -40, z: 0, kind: 'lv39_shaman', count: 3 },
+      { x: -26, z: -10, kind: 'lv39_shaman', count: 3 },
+      { x: -24, z: -28, kind: 'lv44_spirit', count: 3 },
+      { x: 24, z: -28, kind: 'lv44_spirit', count: 3 },
+      { x: 0, z: -52, kind: 'lv44_spirit', count: 3 },
     ],
     crystalCoords: [
       { x: -9, z: 24, isGolden: false },
@@ -705,7 +760,7 @@ export function sanitizeWorldMapData(raw: unknown): WorldMapData | null {
       kind: VALID_MONSTER_KINDS.has(m.kind as MonsterKind)
         ? (m.kind as MonsterKind)
         : fallback.monsterSpawns[0]?.kind ?? 'lv3_leopard',
-      count: typeof m.count === 'number' ? Math.max(1, Math.min(4, Math.round(m.count))) : 2,
+      count: typeof m.count === 'number' ? Math.max(1, Math.min(4, Math.round(m.count))) : 3,
     }));
 
   const rawPortals = Array.isArray(obj.portals) ? obj.portals.slice(0, MAP_LIMITS.maxPortals) : fallback.portals;
@@ -744,15 +799,18 @@ export function sanitizeWorldMapData(raw: unknown): WorldMapData | null {
     : fallback.landmarks;
   const landmarks: LandmarkDef[] = rawLandmarks
     .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === 'object'))
-    .map((l) => ({
-      kind: VALID_LANDMARK_KINDS.has(l.kind as LandmarkKind)
-        ? (l.kind as LandmarkKind)
-        : 'village_house',
-      x: round2(clampNum(l.x, 0, -400, 400)),
-      z: round2(clampNum(l.z, 0, -400, 400)),
-      rotY: round2(clampNum(l.rotY, 0, -Math.PI * 4, Math.PI * 4)),
-      label: typeof l.label === 'string' ? l.label.trim().slice(0, 64) : undefined,
-    }));
+    .map((l) => {
+      const trimmedLabel = typeof l.label === 'string' ? l.label.trim().slice(0, 64) : '';
+      return {
+        kind: VALID_LANDMARK_KINDS.has(l.kind as LandmarkKind)
+          ? (l.kind as LandmarkKind)
+          : 'village_house',
+        x: round2(clampNum(l.x, 0, -400, 400)),
+        z: round2(clampNum(l.z, 0, -400, 400)),
+        rotY: round2(clampNum(l.rotY, 0, -Math.PI * 4, Math.PI * 4)),
+        ...(trimmedLabel ? { label: trimmedLabel } : {}),
+      };
+    });
 
   return {
     mapId: rawMapId,

@@ -26,11 +26,12 @@ service cloud.firestore {
     }
 
     function isOwner(userId) {
-      return isVerified() && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     function isAdmin() {
       return isVerified() && (
+        request.auth.token.email == 'lifeslow34@gmail.com' ||
         request.auth.token.email == 'aomhaha502022@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
@@ -97,15 +98,89 @@ service cloud.firestore {
       && data.updatedAt is timestamp;
     }
 
+    function isValidGearSlotTier(t) {
+      return t is string && t in ['none', 'starter', 'kings1', 'kings2'];
+    }
+
+    function isValidEquippedGear(g) {
+      return g is map
+        && g.keys().hasAll(['helm', 'armor', 'arms', 'boots', 'ring', 'neck', 'sword', 'bow'])
+        && g.keys().hasOnly(['helm', 'armor', 'arms', 'boots', 'ring', 'neck', 'sword', 'bow'])
+        && isValidGearSlotTier(g.helm)
+        && isValidGearSlotTier(g.armor)
+        && isValidGearSlotTier(g.arms)
+        && isValidGearSlotTier(g.boots)
+        && isValidGearSlotTier(g.ring)
+        && isValidGearSlotTier(g.neck)
+        && isValidGearSlotTier(g.sword)
+        && isValidGearSlotTier(g.bow);
+    }
+
+    function isValidTierPieceCounts(t) {
+      return t is map
+        && t.keys().hasAll(['helm', 'armor', 'arms', 'boots', 'ring', 'neck', 'sword', 'bow'])
+        && t.keys().hasOnly(['helm', 'armor', 'arms', 'boots', 'ring', 'neck', 'sword', 'bow'])
+        && t.helm is number && t.helm >= 0 && t.helm <= 999
+        && t.armor is number && t.armor >= 0 && t.armor <= 999
+        && t.arms is number && t.arms >= 0 && t.arms <= 999
+        && t.boots is number && t.boots >= 0 && t.boots <= 999
+        && t.ring is number && t.ring >= 0 && t.ring <= 999
+        && t.neck is number && t.neck >= 0 && t.neck <= 999
+        && t.sword is number && t.sword >= 0 && t.sword <= 999
+        && t.bow is number && t.bow >= 0 && t.bow <= 999;
+    }
+
+    function isValidPieceCounts(p) {
+      return p is map
+        && p.keys().hasAll(['starter', 'kings1', 'kings2'])
+        && p.keys().hasOnly(['starter', 'kings1', 'kings2'])
+        && isValidTierPieceCounts(p.starter)
+        && isValidTierPieceCounts(p.kings1)
+        && isValidTierPieceCounts(p.kings2);
+    }
+
     function isValidPlayerSave(data) {
-      return data.keys().hasAll(['userId', 'level', 'exp', 'monstersSlain', 'manaHits', 'lastMapId', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'level', 'exp', 'monstersSlain', 'manaHits', 'lastMapId', 'updatedAt'])
+      return data.keys().hasAll([
+        'userId', 'displayName', 'level', 'exp', 'monstersSlain', 'bossesSlain',
+        'manaHits', 'highestDamage', 'gold', 'hpPotions', 'divineElixirs',
+        'manaShards', 'beastTrophies', 'bossCores',
+        'starterSets', 'kings1Sets', 'kings2Sets', 'pieceCounts', 'equippedSet', 'equippedGear', 'armorEquipped', 'weaponMode',
+        'lastMapId', 'lastPosX', 'lastPosZ', 'lastYaw', 'playerHp', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+          'userId', 'displayName', 'level', 'exp', 'monstersSlain', 'bossesSlain',
+          'manaHits', 'highestDamage', 'gold', 'hpPotions', 'divineElixirs',
+          'manaShards', 'beastTrophies', 'bossCores',
+          'starterSets', 'kings1Sets', 'kings2Sets', 'pieceCounts', 'equippedSet', 'equippedGear', 'armorEquipped', 'weaponMode',
+          'lastMapId', 'lastPosX', 'lastPosZ', 'lastYaw', 'playerHp', 'updatedAt'
+        ])
         && isValidId(data.userId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48
         && data.level is number && data.level >= 1 && data.level <= 50
         && data.exp is number && data.exp >= 0 && data.exp <= 10000000
         && data.monstersSlain is number && data.monstersSlain >= 0 && data.monstersSlain <= 10000000
+        && data.bossesSlain is number && data.bossesSlain >= 0 && data.bossesSlain <= 10000000
         && data.manaHits is number && data.manaHits >= 0 && data.manaHits <= 10000000
+        && data.highestDamage is number && data.highestDamage >= 0 && data.highestDamage <= 10000000
+        && data.gold is number && data.gold >= 0 && data.gold <= 10000000
+        && data.hpPotions is number && data.hpPotions >= 0 && data.hpPotions <= 999
+        && data.divineElixirs is number && data.divineElixirs >= 0 && data.divineElixirs <= 999
+        && data.manaShards is number && data.manaShards >= 0 && data.manaShards <= 9999
+        && data.beastTrophies is number && data.beastTrophies >= 0 && data.beastTrophies <= 9999
+        && data.bossCores is number && data.bossCores >= 0 && data.bossCores <= 999
+        && data.starterSets is number && data.starterSets >= 1 && data.starterSets <= 999
+        && data.kings1Sets is number && data.kings1Sets >= 0 && data.kings1Sets <= 999
+        && data.kings2Sets is number && data.kings2Sets >= 0 && data.kings2Sets <= 999
+        && isValidPieceCounts(data.pieceCounts)
+        && data.equippedSet is string && data.equippedSet in ['starter', 'kings1', 'kings2']
+        && isValidEquippedGear(data.equippedGear)
+        && data.armorEquipped is bool
+        && data.weaponMode is string && data.weaponMode in ['sword', 'bow']
         && isValidId(data.lastMapId) && data.lastMapId.size() <= 64
+        && data.lastPosX is number && data.lastPosX >= -500 && data.lastPosX <= 500
+        && data.lastPosZ is number && data.lastPosZ >= -500 && data.lastPosZ <= 500
+        && data.lastYaw is number && data.lastYaw >= -20 && data.lastYaw <= 20
+        && data.playerHp is number && data.playerHp >= 0 && data.playerHp <= 100000
         && data.updatedAt is timestamp;
     }
 
@@ -143,11 +218,62 @@ service cloud.firestore {
       allow update: if isValidId(userId)
         && (isOwner(userId) || isAdmin())
         && isValidPlayerSave(incoming())
-        && incoming().userId == existing().userId
+        && incoming().userId == userId
+        && (!('userId' in existing()) || !(existing().userId is string) || existing().userId == '' || incoming().userId == existing().userId)
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'level', 'exp', 'monstersSlain', 'manaHits', 'lastMapId', 'updatedAt'
-        ]);
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'level', 'exp', 'monstersSlain', 'bossesSlain',
+            'manaHits', 'highestDamage', 'gold', 'hpPotions', 'divineElixirs',
+            'manaShards', 'beastTrophies', 'bossCores',
+            'starterSets', 'kings1Sets', 'kings2Sets', 'pieceCounts', 'equippedSet', 'equippedGear', 'armorEquipped', 'weaponMode',
+            'lastMapId', 'lastPosX', 'lastPosZ', 'lastYaw', 'playerHp', 'updatedAt'
+          ]) ||
+          (
+            (
+              !existing().keys().hasAll([
+                'userId', 'displayName', 'level', 'exp', 'monstersSlain', 'bossesSlain',
+                'manaHits', 'highestDamage', 'gold', 'hpPotions', 'divineElixirs',
+                'manaShards', 'beastTrophies', 'bossCores',
+                'starterSets', 'kings1Sets', 'kings2Sets', 'pieceCounts', 'equippedSet', 'equippedGear', 'armorEquipped', 'weaponMode',
+                'lastMapId', 'lastPosX', 'lastPosZ', 'lastYaw', 'playerHp', 'updatedAt'
+              ]) ||
+              !existing().keys().hasOnly([
+                'userId', 'displayName', 'level', 'exp', 'monstersSlain', 'bossesSlain',
+                'manaHits', 'highestDamage', 'gold', 'hpPotions', 'divineElixirs',
+                'manaShards', 'beastTrophies', 'bossCores',
+                'starterSets', 'kings1Sets', 'kings2Sets', 'pieceCounts', 'equippedSet', 'equippedGear', 'armorEquipped', 'weaponMode',
+                'lastMapId', 'lastPosX', 'lastPosZ', 'lastYaw', 'playerHp', 'updatedAt'
+              ])
+            )
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'userId', 'displayName', 'level', 'exp', 'monstersSlain', 'bossesSlain',
+              'manaHits', 'highestDamage', 'gold', 'hpPotions', 'divineElixirs',
+              'manaShards', 'beastTrophies', 'bossCores',
+              'starterSets', 'kings1Sets', 'kings2Sets', 'pieceCounts', 'equippedSet', 'equippedGear', 'armorEquipped', 'weaponMode',
+              'lastMapId', 'lastPosX', 'lastPosZ', 'lastYaw', 'playerHp', 'updatedAt'
+            ])
+            && (
+              incoming().diff(existing()).changedKeys().hasOnly([
+                'displayName', 'level', 'exp', 'monstersSlain', 'bossesSlain',
+                'manaHits', 'highestDamage', 'gold', 'hpPotions', 'divineElixirs',
+                'manaShards', 'beastTrophies', 'bossCores',
+                'starterSets', 'kings1Sets', 'kings2Sets', 'pieceCounts', 'equippedSet', 'equippedGear', 'armorEquipped', 'weaponMode',
+                'lastMapId', 'lastPosX', 'lastPosZ', 'lastYaw', 'playerHp', 'updatedAt'
+              ]) ||
+              (
+                (!('userId' in existing()) || !(existing().userId is string) || existing().userId == '')
+                && incoming().diff(existing()).changedKeys().hasOnly([
+                  'userId', 'displayName', 'level', 'exp', 'monstersSlain', 'bossesSlain',
+                  'manaHits', 'highestDamage', 'gold', 'hpPotions', 'divineElixirs',
+                  'manaShards', 'beastTrophies', 'bossCores',
+                  'starterSets', 'kings1Sets', 'kings2Sets', 'pieceCounts', 'equippedSet', 'equippedGear', 'armorEquipped', 'weaponMode',
+                  'lastMapId', 'lastPosX', 'lastPosZ', 'lastYaw', 'playerHp', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
     }
 

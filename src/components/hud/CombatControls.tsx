@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Sparkles, Swords } from 'lucide-react';
 import type { WeaponMode } from '../../game/character';
 import type { SkillKitId, SkillSlot } from '../../game/skills';
 import { BowIcon } from './OrnateModalFrame';
@@ -24,12 +23,17 @@ interface CombatControlsProps {
   comboStep: number;
   hasLockedTarget?: boolean;
   autoAttackActive?: boolean;
+  hpPotions?: number;
+  divineElixirs?: number;
+  playerHp?: number;
+  playerMaxHp?: number;
   skillKit: SkillKitId;
   skillCooldowns: [number, number, number, number];
   skillMaxCooldowns: [number, number, number, number];
   onToggleTransform: () => void;
   onWeaponModeChange: (mode: WeaponMode) => void;
   onSkillTrigger: (slot: SkillSlot) => void;
+  onUseQuickPotion?: () => void;
   onSlide: () => void;
   onJump: () => void;
   onPunch: () => void;
@@ -46,12 +50,17 @@ export const CombatControls: React.FC<CombatControlsProps> = React.memo(({
   comboStep,
   hasLockedTarget = false,
   autoAttackActive = false,
+  hpPotions = 0,
+  divineElixirs = 0,
+  playerHp = 100,
+  playerMaxHp = 100,
   skillKit,
   skillCooldowns,
   skillMaxCooldowns,
   onToggleTransform,
   onWeaponModeChange,
   onSkillTrigger,
+  onUseQuickPotion,
   onSlide,
   onJump,
   onPunch,
@@ -60,74 +69,47 @@ export const CombatControls: React.FC<CombatControlsProps> = React.memo(({
   const [jumpPressed, setJumpPressed] = useState(false);
   const [slidePressed, setSlidePressed] = useState(false);
   const [transformPressed, setTransformPressed] = useState(false);
+  const [potionPressed, setPotionPressed] = useState(false);
   const [pressedSkill, setPressedSkill] = useState<SkillSlot | null>(null);
 
   const isBow = weaponMode === 'bow';
+  const totalPotions = hpPotions + divineElixirs;
+  const canDrinkPotion = totalPotions > 0 && playerHp < playerMaxHp;
 
   return (
-    <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1 landscape:gap-1.5">
-      {/* Row 1: Parchment Scroll Tabs (แปลงร่าง R | ดาบโล่/ดาบคู่ | ธนู/ธนูเทพ) */}
-      <div className="flex items-center gap-1 landscape:gap-1.5">
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setTransformPressed(true);
-            onToggleTransform();
-          }}
-          onPointerUp={() => setTransformPressed(false)}
-          onPointerLeave={() => setTransformPressed(false)}
-          onPointerCancel={() => setTransformPressed(false)}
-          aria-pressed={isTransformed}
-          aria-label="แปลงร่าง"
-          className={`tactile-hud-btn relative flex h-7 items-center justify-center whitespace-nowrap px-3 text-[10.5px] font-extrabold text-stone-950 drop-shadow-[0_4px_8px_rgba(0,0,0,0.7)] landscape:h-8 landscape:px-3.5 landscape:sm:h-9 landscape:sm:text-xs ${
-            isDivine
-              ? 'brightness-110 drop-shadow-[0_0_10px_rgba(56,189,248,0.85)]'
-              : 'hover:brightness-105'
-          }`}
-          style={{ transform: transformPressed ? 'scale(0.92)' : 'scale(1)' }}
-        >
-          <img
-            src="/ui/scroll-tab.webp"
-            alt=""
-            draggable={false}
-            className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
-          />
-          <span className="relative z-10 flex items-center gap-1">
-            <Sparkles className={`h-3 w-3 ${isDivine ? 'text-sky-700' : 'text-amber-800'}`} aria-hidden="true" />
-            <span>{isTransformed ? 'คืนร่าง' : 'แปลงร่าง'}</span>
-            <span className="font-display rounded bg-stone-900/15 px-1 text-[9px] font-bold">R</span>
-          </span>
-        </button>
+    <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1 landscape:gap-1">
+      {/* Row 0: Winged Angel Transform Emblem (แปลงร่างเทวปีก) aligned far right as in 3415.png */}
+      <button
+        type="button"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setTransformPressed(true);
+          onToggleTransform();
+        }}
+        onPointerUp={() => setTransformPressed(false)}
+        onPointerLeave={() => setTransformPressed(false)}
+        onPointerCancel={() => setTransformPressed(false)}
+        aria-pressed={isTransformed}
+        aria-label={isTransformed ? 'คืนร่างปกติ (R)' : 'แปลงร่างเทวปีก (R)'}
+        title={isTransformed ? 'คืนร่างปกติ (R)' : 'แปลงร่างเทวปีก (R)'}
+        className={`tactile-hud-btn relative aspect-[106/101] w-14 shrink-0 landscape:w-[clamp(52px,6.4vw,84px)] ${
+          isDivine
+            ? 'brightness-115 drop-shadow-[0_0_16px_rgba(56,189,248,0.85)]'
+            : 'hover:brightness-110 drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)]'
+        }`}
+        style={{ transform: transformPressed ? 'scale(0.91)' : 'scale(1)' }}
+      >
+        <img
+          src="/ui/btn-transform.webp"
+          alt=""
+          draggable={false}
+          className="pointer-events-none block h-full w-full select-none object-contain"
+        />
+      </button>
 
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onWeaponModeChange('sword');
-          }}
-          aria-pressed={!isBow}
-          aria-label="ดาบ"
-          className={`tactile-hud-btn relative flex h-7 items-center justify-center whitespace-nowrap px-2.5 text-[10.5px] font-extrabold drop-shadow-[0_4px_8px_rgba(0,0,0,0.7)] landscape:h-8 landscape:px-3 landscape:sm:h-9 landscape:sm:text-xs ${
-            !isBow
-              ? 'text-stone-950 brightness-110 drop-shadow-[0_0_8px_rgba(251,191,36,0.7)]'
-              : 'text-stone-800/80 opacity-80 brightness-90 hover:opacity-100'
-          }`}
-        >
-          <img
-            src="/ui/scroll-tab.webp"
-            alt=""
-            draggable={false}
-            className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
-          />
-          <span className="relative z-10 flex items-center gap-1">
-            <Swords className="h-3 w-3 text-amber-900" aria-hidden="true" />
-            <span>{isDivine ? 'ดาบคู่' : 'ดาบโล่'}</span>
-          </span>
-        </button>
-
+      {/* Row 1: Ornate Circular Weapon Medallions (ธนู | ดาบโล่ -> ดาบคู่ overlays ดาบโล่ when transformed) */}
+      <div className="flex items-center gap-2 pr-0.5 landscape:gap-3">
         <button
           type="button"
           onPointerDown={(e) => {
@@ -136,118 +118,178 @@ export const CombatControls: React.FC<CombatControlsProps> = React.memo(({
             onWeaponModeChange('bow');
           }}
           aria-pressed={isBow}
-          aria-label="ธนู"
-          className={`tactile-hud-btn relative flex h-7 items-center justify-center whitespace-nowrap px-2.5 text-[10.5px] font-extrabold drop-shadow-[0_4px_8px_rgba(0,0,0,0.7)] landscape:h-8 landscape:px-3 landscape:sm:h-9 landscape:sm:text-xs ${
+          aria-label={isDivine ? 'สลับใช้ธนูเทพ' : 'สลับใช้ธนู'}
+          title={isDivine ? 'ธนูเทพ' : 'ธนู'}
+          className={`tactile-hud-btn relative aspect-[72/87] w-10 shrink-0 landscape:w-[clamp(38px,4.5vw,56px)] ${
             isBow
-              ? 'text-stone-950 brightness-110 drop-shadow-[0_0_8px_rgba(45,212,191,0.75)]'
-              : 'text-stone-800/80 opacity-80 brightness-90 hover:opacity-100'
+              ? 'scale-105 brightness-115 drop-shadow-[0_0_12px_rgba(251,191,36,0.85)]'
+              : 'opacity-85 brightness-90 hover:opacity-100 drop-shadow-[0_5px_10px_rgba(0,0,0,0.85)]'
           }`}
         >
           <img
-            src="/ui/scroll-tab.webp"
+            src="/ui/weapon-bow.webp"
             alt=""
             draggable={false}
-            className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
+            className="pointer-events-none block h-full w-full select-none object-contain"
           />
-          <span className="relative z-10 flex items-center gap-1">
-            <BowIcon className="h-3 w-3 text-teal-900" />
-            <span>{isDivine ? 'ธนูเทพ' : 'ธนู'}</span>
-          </span>
+        </button>
+
+        {/* Sword Slot: shows ดาบโล่ normally, and ดาบคู่ directly displays over ดาบโล่ when transformed */}
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onWeaponModeChange('sword');
+          }}
+          aria-pressed={!isBow}
+          aria-label={isDivine ? 'สลับใช้ดาบคู่' : 'สลับใช้ดาบโล่'}
+          title={isDivine ? 'ดาบคู่' : 'ดาบโล่'}
+          className={`tactile-hud-btn relative aspect-[72/85] w-10 shrink-0 landscape:w-[clamp(38px,4.5vw,56px)] ${
+            !isBow
+              ? isDivine
+                ? 'scale-105 brightness-115 drop-shadow-[0_0_14px_rgba(56,189,248,0.9)]'
+                : 'scale-105 brightness-115 drop-shadow-[0_0_12px_rgba(251,191,36,0.85)]'
+              : 'opacity-85 brightness-90 hover:opacity-100 drop-shadow-[0_5px_10px_rgba(0,0,0,0.85)]'
+          }`}
+        >
+          <img
+            src="/ui/weapon-shield.webp"
+            alt=""
+            draggable={false}
+            className={`pointer-events-none block h-full w-full select-none object-contain transition-opacity duration-200 ${
+              isDivine ? 'opacity-0' : 'opacity-100'
+            }`}
+          />
+          <img
+            src="/ui/weapon-dual.webp"
+            alt=""
+            draggable={false}
+            className={`pointer-events-none absolute inset-0 block h-full w-full select-none object-contain transition-all duration-200 ${
+              isDivine ? 'scale-100 opacity-100' : 'scale-90 opacity-0'
+            }`}
+          />
         </button>
       </div>
 
-      {/* Row 2: 4-Slot Ornate Gothic Skill Rack */}
-      <div
-        className={`relative aspect-[692/204] select-none portrait:w-[208px] portrait:min-[400px]:w-[228px] landscape:w-[clamp(195px,26.5vw,316px)] ${
-          isDivine
-            ? 'drop-shadow-[0_0_12px_rgba(56,189,248,0.5)]'
-            : 'drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]'
-        }`}
-      >
-        <img
-          src="/ui/skills-rack.webp"
-          alt=""
-          draggable={false}
-          className="pointer-events-none block h-full w-full select-none object-contain"
-        />
+      {/* Row 2: Circular Red Potion Medallion + 4-Slot Ornate Skill Rack (matching 3415.png) */}
+      <div className="flex items-center gap-1.5">
+        {onUseQuickPotion && (
+          <button
+            type="button"
+            disabled={!canDrinkPotion}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!canDrinkPotion) return;
+              setPotionPressed(true);
+              onUseQuickPotion();
+            }}
+            onPointerUp={() => setPotionPressed(false)}
+            onPointerLeave={() => setPotionPressed(false)}
+            onPointerCancel={() => setPotionPressed(false)}
+            aria-label={`ใช้ยาฟื้นพลัง (คงเหลือ ${totalPotions})`}
+            title={`ยาฟื้นพลัง (${totalPotions})`}
+            className={`tactile-hud-btn relative aspect-square w-11 shrink-0 rounded-full drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)] landscape:w-[clamp(42px,5.2vw,62px)] ${
+              canDrinkPotion
+                ? 'hover:brightness-110'
+                : 'cursor-not-allowed opacity-55 grayscale-[35%]'
+            }`}
+            style={{ transform: potionPressed ? 'scale(0.89)' : 'scale(1)' }}
+          >
+            <img
+              src="/ui/btn-potion.webp"
+              alt=""
+              draggable={false}
+              className="pointer-events-none block h-full w-full select-none object-contain"
+            />
+            <span className="font-display pointer-events-none absolute -bottom-0.5 right-0 rounded-full border border-amber-300/85 bg-stone-950/95 px-1 text-[8.5px] font-extrabold leading-tight tabular-nums text-amber-100">
+              {totalPotions}
+            </span>
+          </button>
+        )}
 
-        {SKILL_SLOTS.map((slot) => {
-          const cd = skillCooldowns[slot - 1] ?? 0;
-          const maxCd = Math.max(0.1, skillMaxCooldowns[slot - 1] ?? 1);
-          const onCd = cd > 0.05;
-          const cdRatio = Math.min(1, Math.max(0, cd / maxCd));
-          const isPressed = pressedSkill === slot;
+        <div
+          className={`relative aspect-[692/204] select-none portrait:w-[196px] portrait:min-[400px]:w-[216px] landscape:w-[clamp(185px,24.5vw,296px)] ${
+            isDivine
+              ? 'drop-shadow-[0_0_12px_rgba(56,189,248,0.5)]'
+              : 'drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]'
+          }`}
+        >
+          <img
+            src="/ui/skills-rack.webp"
+            alt=""
+            draggable={false}
+            className="pointer-events-none block h-full w-full select-none object-contain"
+          />
 
-          return (
-            <button
-              key={slot}
-              type="button"
-              disabled={!hasLockedTarget}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!hasLockedTarget) return;
-                setPressedSkill(slot);
-                onSkillTrigger(slot);
-              }}
-              onPointerUp={() => setPressedSkill(null)}
-              onPointerLeave={() => setPressedSkill(null)}
-              onPointerCancel={() => setPressedSkill(null)}
-              aria-label={`Skill ${slot}${hasLockedTarget ? '' : ' (คลิกเป้าหมายก่อน)'}`}
-              className={`tactile-hud-btn absolute top-[22%] h-[59%] w-[15%] rounded-[2px] focus-visible:outline-2 focus-visible:outline-amber-300 ${
-                !hasLockedTarget ? 'cursor-not-allowed opacity-50' : ''
-              }`}
-              style={{
-                left: SKILL_SLOT_LEFT_PCT[slot],
-                transform: isPressed && hasLockedTarget ? 'scale(0.88)' : 'scale(1)',
-              }}
-            >
-              <span aria-hidden="true" className="absolute -inset-1.5" />
+          {SKILL_SLOTS.map((slot) => {
+            const cd = skillCooldowns[slot - 1] ?? 0;
+            const maxCd = Math.max(0.1, skillMaxCooldowns[slot - 1] ?? 1);
+            const onCd = cd > 0.05;
+            const cdRatio = Math.min(1, Math.max(0, cd / maxCd));
+            const isPressed = pressedSkill === slot;
 
-              <span className="pointer-events-none relative block h-full w-full overflow-hidden rounded-[2px]">
-                <img
-                  src={`/ui/skills/${skillKit}_${slot}.webp`}
-                  alt=""
-                  draggable={false}
-                  className={`block h-full w-full select-none object-cover transition-[filter] duration-150 ${
-                    !hasLockedTarget
-                      ? 'brightness-45 grayscale'
-                      : onCd
-                        ? 'brightness-40 saturate-50'
-                        : 'brightness-105'
-                  }`}
-                />
-                {onCd && (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-0 origin-bottom bg-black/65"
-                      style={{ transform: `scaleY(${cdRatio})` }}
-                    />
-                    <span className="font-display absolute inset-0 z-10 flex items-center justify-center text-[clamp(10px,1.35vw,14px)] font-extrabold tabular-nums text-sky-100 drop-shadow-[0_1px_3px_rgba(0,0,0,1)]">
-                      {cd.toFixed(1)}
-                    </span>
-                  </>
-                )}
-              </span>
-
-              <span
-                aria-hidden="true"
-                className={`font-display pointer-events-none absolute -bottom-1 -right-1 z-20 flex h-3.5 w-3.5 items-center justify-center rounded-full border text-[8px] font-bold leading-none landscape:sm:h-4 landscape:sm:w-4 landscape:sm:text-[9px] ${
-                  isDivine
-                    ? 'border-sky-200 bg-sky-950 text-sky-200'
-                    : 'border-amber-300 bg-stone-950 text-amber-200'
+            return (
+              <button
+                key={slot}
+                type="button"
+                disabled={!hasLockedTarget}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!hasLockedTarget) return;
+                  setPressedSkill(slot);
+                  onSkillTrigger(slot);
+                }}
+                onPointerUp={() => setPressedSkill(null)}
+                onPointerLeave={() => setPressedSkill(null)}
+                onPointerCancel={() => setPressedSkill(null)}
+                aria-label={`Skill ${slot}${hasLockedTarget ? '' : ' (คลิกเป้าหมายก่อน)'}`}
+                className={`tactile-hud-btn absolute top-[22%] h-[59%] w-[15%] rounded-[2px] focus-visible:outline-2 focus-visible:outline-amber-300 ${
+                  !hasLockedTarget ? 'cursor-not-allowed opacity-50' : ''
                 }`}
+                style={{
+                  left: SKILL_SLOT_LEFT_PCT[slot],
+                  transform: isPressed && hasLockedTarget ? 'scale(0.88)' : 'scale(1)',
+                }}
               >
-                {slot}
-              </span>
-            </button>
-          );
-        })}
+                <span aria-hidden="true" className="absolute -inset-1.5" />
+
+                <span className="pointer-events-none relative block h-full w-full overflow-hidden rounded-[2px]">
+                  <img
+                    src={`/ui/skills/${skillKit}_${slot}.webp`}
+                    alt=""
+                    draggable={false}
+                    className={`block h-full w-full select-none object-cover transition-[filter] duration-150 ${
+                      !hasLockedTarget
+                        ? 'brightness-45 grayscale'
+                        : onCd
+                          ? 'brightness-40 saturate-50'
+                          : 'brightness-105'
+                    }`}
+                  />
+                  {onCd && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 origin-bottom bg-black/65"
+                        style={{ transform: `scaleY(${cdRatio})` }}
+                      />
+                      <span className="font-display absolute inset-0 z-10 flex items-center justify-center text-[clamp(10px,1.35vw,14px)] font-extrabold tabular-nums text-sky-100 drop-shadow-[0_1px_3px_rgba(0,0,0,1)]">
+                        {cd.toFixed(1)}
+                      </span>
+                    </>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Row 3: Slide Boot | Jump Winged Boot | Crossed-Swords Shield Attack */}
-      <div className="flex items-end gap-1.5 landscape:gap-2">
+      {/* Row 3: Slide Boot | Jump Winged Boot | Crossed-Swords Shield Attack (clean matching 3415.png) */}
+      <div className="flex items-end gap-1.5 landscape:gap-2.5">
         <button
           type="button"
           onPointerDown={(e) => {
@@ -259,9 +301,10 @@ export const CombatControls: React.FC<CombatControlsProps> = React.memo(({
           onPointerUp={() => setSlidePressed(false)}
           onPointerLeave={() => setSlidePressed(false)}
           onPointerCancel={() => setSlidePressed(false)}
-          aria-label="สไลด์"
-          className={`tactile-hud-btn relative aspect-[167/169] w-12 shrink-0 drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)] landscape:w-[clamp(44px,5.6vw,64px)] ${
-            isSliding ? 'brightness-125 drop-shadow-[0_0_12px_rgba(52,211,153,0.7)]' : ''
+          aria-label="สไลด์ (C)"
+          title="สไลด์ (C)"
+          className={`tactile-hud-btn relative aspect-[167/169] w-11 shrink-0 drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)] landscape:w-[clamp(42px,5.2vw,62px)] ${
+            isSliding ? 'brightness-125 drop-shadow-[0_0_12px_rgba(52,211,153,0.75)]' : ''
           }`}
           style={{ transform: slidePressed ? 'scale(0.89)' : 'scale(1)' }}
         >
@@ -271,12 +314,6 @@ export const CombatControls: React.FC<CombatControlsProps> = React.memo(({
             draggable={false}
             className="pointer-events-none block h-full w-full select-none object-contain"
           />
-          <span
-            aria-hidden="true"
-            className="font-display pointer-events-none absolute -bottom-0.5 right-0 rounded-full border border-amber-300/80 bg-stone-950/95 px-1 text-[8px] font-extrabold text-amber-200"
-          >
-            C
-          </span>
         </button>
 
         <button
@@ -290,8 +327,9 @@ export const CombatControls: React.FC<CombatControlsProps> = React.memo(({
           onPointerUp={() => setJumpPressed(false)}
           onPointerLeave={() => setJumpPressed(false)}
           onPointerCancel={() => setJumpPressed(false)}
-          aria-label="กระโดด"
-          className={`tactile-hud-btn relative aspect-square w-12 shrink-0 drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)] landscape:w-[clamp(44px,5.6vw,64px)] ${
+          aria-label="กระโดด (Space)"
+          title="กระโดด (Space)"
+          className={`tactile-hud-btn relative aspect-square w-11 shrink-0 drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)] landscape:w-[clamp(42px,5.2vw,62px)] ${
             isAirborne || isPlunging
               ? 'brightness-125 drop-shadow-[0_0_12px_rgba(103,232,249,0.75)]'
               : ''
@@ -304,12 +342,6 @@ export const CombatControls: React.FC<CombatControlsProps> = React.memo(({
             draggable={false}
             className="pointer-events-none block h-full w-full select-none object-contain"
           />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-0.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded border border-amber-300/75 bg-stone-950/95 px-1 text-[7.5px] font-bold text-amber-100"
-          >
-            กระโดด
-          </span>
         </button>
 
         <button
@@ -324,14 +356,16 @@ export const CombatControls: React.FC<CombatControlsProps> = React.memo(({
           onPointerLeave={() => setAttackPressed(false)}
           onPointerCancel={() => setAttackPressed(false)}
           aria-label={isBow ? 'ยิง' : armorEquipped || isDivine ? 'ฟัน' : 'ต่อย'}
-          className={`tactile-hud-btn relative aspect-[257/245] w-[68px] shrink-0 drop-shadow-[0_8px_16px_rgba(0,0,0,0.88)] landscape:w-[clamp(62px,8.2vw,96px)] ${
-            autoAttackActive
-              ? 'brightness-110 drop-shadow-[0_0_16px_rgba(251,191,36,0.9)]'
-              : isDivine
-                ? 'drop-shadow-[0_0_16px_rgba(56,189,248,0.8)]'
-                : isPlunging
-                  ? 'drop-shadow-[0_0_14px_rgba(103,232,249,0.8)]'
-                  : ''
+          className={`tactile-hud-btn relative aspect-[257/245] w-[62px] shrink-0 drop-shadow-[0_8px_16px_rgba(0,0,0,0.88)] landscape:w-[clamp(58px,7.5vw,90px)] ${
+            isSliding
+              ? 'brightness-125 drop-shadow-[0_0_16px_rgba(52,211,153,0.9)]'
+              : autoAttackActive
+                ? 'brightness-110 drop-shadow-[0_0_16px_rgba(251,191,36,0.9)]'
+                : isDivine
+                  ? 'drop-shadow-[0_0_16px_rgba(56,189,248,0.8)]'
+                  : isPlunging
+                    ? 'drop-shadow-[0_0_14px_rgba(103,232,249,0.8)]'
+                    : ''
           }`}
           style={{ transform: attackPressed ? 'scale(0.90)' : 'scale(1)' }}
         >
@@ -342,14 +376,21 @@ export const CombatControls: React.FC<CombatControlsProps> = React.memo(({
             className="pointer-events-none block h-full w-full select-none object-contain"
           />
 
-          {autoAttackActive && (
+          {isSliding ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded border border-emerald-300/90 bg-stone-950/95 px-1.5 py-[1px] text-[7.5px] font-extrabold text-emerald-200 shadow"
+            >
+              {isBow ? 'หันยิง!' : 'หมุนฟัน!'}
+            </span>
+          ) : autoAttackActive ? (
             <span
               aria-hidden="true"
               className="font-display pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded border border-amber-300/90 bg-stone-950/95 px-1.5 py-[1px] text-[7.5px] font-extrabold tracking-wider text-amber-200 shadow"
             >
               AUTO
             </span>
-          )}
+          ) : null}
 
           {isBow && (
             <span

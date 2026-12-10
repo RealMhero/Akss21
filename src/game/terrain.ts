@@ -49,12 +49,31 @@ export function groundHeightAt(x: number, z: number, biome: MapBiome = 'heaven_f
       h += THREE.MathUtils.smoothstep(12 - shrineDist, 0, 8) * 0.75;
     }
 
-    // Flatten the cave mouth shelf & approach path around (-56, -56), and raise a natural mountain spur behind (-60, -60)
+    // Smoothly grade the Demon Cave terrace (-56, -56) and its SE approach road so stone pavers sit flush without floating
     const caveDist = Math.hypot(x + 56, z + 56);
-    if (caveDist < 14) {
-      const shelfFlatten = 1 - THREE.MathUtils.smoothstep(caveDist, 5, 14);
-      h = THREE.MathUtils.lerp(h, 0.75, shelfFlatten * 0.85);
+    if (caveDist < 18) {
+      const shelfFlatten = 1 - THREE.MathUtils.smoothstep(caveDist, 7, 18);
+      h = THREE.MathUtils.lerp(h, 0.72, shelfFlatten * 0.92);
     }
+    const caveU = (x + 56 + (z + 56)) * 0.7071;
+    const caveV = Math.abs(x + 56 - (z + 56)) * 0.7071;
+    if (caveU >= -6 && caveU <= 23 && caveV < 11) {
+      const roadBlendV = 1 - THREE.MathUtils.smoothstep(caveV, 4.2, 11);
+      const roadBlendU =
+        caveU < 0
+          ? 1 - THREE.MathUtils.smoothstep(-caveU, 1, 6)
+          : 1 - THREE.MathUtils.smoothstep(caveU, 13, 23);
+      const roadTarget = THREE.MathUtils.lerp(0.72, h, THREE.MathUtils.smoothstep(caveU, 8, 23));
+      h = THREE.MathUtils.lerp(h, roadTarget, roadBlendV * roadBlendU * 0.9);
+    }
+
+    // Smoothly grade the Graveyard entrance (54, -54) and its SW approach corridor
+    const graveDist = Math.hypot(x - 54, z + 54);
+    if (graveDist < 15) {
+      const graveFlatten = 1 - THREE.MathUtils.smoothstep(graveDist, 6, 15);
+      h = THREE.MathUtils.lerp(h, 0.45, graveFlatten * 0.88);
+    }
+
     // Mountain ridge rising directly behind the cave mouth toward NW (-X, -Z)
     const nwDiag = (-x - z) * 0.7071; // distance along NW diagonal from (0,0)
     const nwPerp = Math.abs(x - z) * 0.7071;

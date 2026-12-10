@@ -95,13 +95,18 @@
     },
     "PlayerSave": {
       "title": "PlayerSave",
-      "description": "Authenticated player progression snapshot capped at Lv.50 without PII.",
+      "description": "Authenticated player level and combat statistics synced in real time without PII.",
       "type": "object",
       "properties": {
         "userId": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
         },
         "level": {
           "type": "number"
@@ -112,13 +117,77 @@
         "monstersSlain": {
           "type": "number"
         },
+        "bossesSlain": {
+          "type": "number"
+        },
         "manaHits": {
           "type": "number"
+        },
+        "highestDamage": {
+          "type": "number"
+        },
+        "gold": {
+          "type": "number"
+        },
+        "hpPotions": {
+          "type": "number"
+        },
+        "divineElixirs": {
+          "type": "number"
+        },
+        "manaShards": {
+          "type": "number"
+        },
+        "beastTrophies": {
+          "type": "number"
+        },
+        "bossCores": {
+          "type": "number"
+        },
+        "starterSets": {
+          "type": "number"
+        },
+        "kings1Sets": {
+          "type": "number"
+        },
+        "kings2Sets": {
+          "type": "number"
+        },
+        "pieceCounts": {
+          "type": "object"
+        },
+        "equippedSet": {
+          "type": "string",
+          "enum": ["starter", "kings1", "kings2"],
+          "maxLength": 16
+        },
+        "equippedGear": {
+          "type": "object"
+        },
+        "armorEquipped": {
+          "type": "boolean"
+        },
+        "weaponMode": {
+          "type": "string",
+          "enum": ["sword", "bow"],
+          "maxLength": 16
         },
         "lastMapId": {
           "type": "string",
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastPosX": {
+          "type": "number"
+        },
+        "lastPosZ": {
+          "type": "number"
+        },
+        "lastYaw": {
+          "type": "number"
+        },
+        "playerHp": {
+          "type": "number"
         },
         "updatedAt": {
           "type": "string",
@@ -127,11 +196,32 @@
       },
       "required": [
         "userId",
+        "displayName",
         "level",
         "exp",
         "monstersSlain",
+        "bossesSlain",
         "manaHits",
+        "highestDamage",
+        "gold",
+        "hpPotions",
+        "divineElixirs",
+        "manaShards",
+        "beastTrophies",
+        "bossCores",
+        "starterSets",
+        "kings1Sets",
+        "kings2Sets",
+        "pieceCounts",
+        "equippedSet",
+        "equippedGear",
+        "armorEquipped",
+        "weaponMode",
         "lastMapId",
+        "lastPosX",
+        "lastPosZ",
+        "lastYaw",
+        "playerHp",
         "updatedAt"
       ]
     },
@@ -156,11 +246,11 @@
   "firestore": {
     "/worldMaps/{mapId}": {
       "schema": { "$ref": "#/entities/WorldMap" },
-      "description": "Publicly readable 3D map definitions; admin-only writes for publishing or updating map layouts."
+      "description": "Publicly readable 3D map definitions synced in real time; admin-only writes for publishing or updating map layouts."
     },
     "/playerSaves/{userId}": {
       "schema": { "$ref": "#/entities/PlayerSave" },
-      "description": "Per-player combat progress synced by verified owner."
+      "description": "Per-player real-time combat progression and statistics owned by the authenticated user."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

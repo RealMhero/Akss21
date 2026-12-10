@@ -15,7 +15,14 @@ import {
   createVolumetricFeatherGeo,
   sculptHeadGeometry,
 } from './geometry';
-import type { CharacterBuildResult, CircleLightningSlot, LightningRibbonSlot } from './types';
+import type {
+  BareSlotMeshes,
+  CharacterBuildResult,
+  CircleLightningSlot,
+  Kings2Ornaments,
+  LightningRibbonSlot,
+  SlotMeshes,
+} from './types';
 
 export function buildCharacterRig(
   group: THREE.Group,
@@ -24,6 +31,28 @@ export function buildCharacterRig(
   const disposables: Array<{ dispose: () => void }> = [];
   const armorMeshes: THREE.Object3D[] = [];
   const bareMeshes: THREE.Object3D[] = [];
+  const slotMeshes: SlotMeshes = {
+    helm: [],
+    armor: [],
+    arms: [],
+    boots: [],
+    ring: [],
+    neck: [],
+    sword: [],
+    bow: [],
+  };
+  const bareSlotMeshes: BareSlotMeshes = {
+    helm: [],
+    armor: [],
+    arms: [],
+    boots: [],
+  };
+  const kings2Ornaments: Kings2Ornaments = {
+    helm: [],
+    armor: [],
+    arms: [],
+    boots: [],
+  };
   const seraphicMeshes: THREE.Object3D[] = [];
   const baseSwordMeshes: THREE.Object3D[] = [];
   const seraphicSwordMeshes: THREE.Object3D[] = [];
@@ -37,7 +66,7 @@ export function buildCharacterRig(
     uWingFlow: { value: 1 },
   };
 
-  // Materials
+  // Skin, Hair & Redesigned Normal-Form Starter Outfit Materials
   const skinMat = new THREE.MeshStandardMaterial({
     map: textures.skinDetail,
     color: 0xf4ccb0,
@@ -62,12 +91,34 @@ export function buildCharacterRig(
   });
   const shortsMat = new THREE.MeshStandardMaterial({
     map: textures.shortsFabric,
-    color: 0x80858c,
+    color: 0x263244,
+    roughness: 0.84,
+    metalness: 0.06,
+  });
+  const starterTunicMat = new THREE.MeshStandardMaterial({
+    map: textures.capeCloth,
+    color: 0x2a3b52,
     roughness: 0.82,
     metalness: 0.05,
   });
+  const starterTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xc29b54,
+    roughness: 0.48,
+    metalness: 0.45,
+  });
+  const starterTrouserMat = new THREE.MeshStandardMaterial({
+    map: textures.shortsFabric,
+    color: 0x1e2430,
+    roughness: 0.86,
+    metalness: 0.04,
+  });
+  const starterBootMat = new THREE.MeshStandardMaterial({
+    color: 0x4b3120,
+    roughness: 0.72,
+    metalness: 0.08,
+  });
 
-  // Knight Armor & Weapon PBR Materials
+  // Knight Armor & Weapon PBR Materials (Independent Per-Slot Clones)
   const steelMat = new THREE.MeshStandardMaterial({
     map: textures.armorSteel,
     bumpMap: textures.armorBump,
@@ -127,6 +178,40 @@ export function buildCharacterRig(
     metalness: 0.94,
   });
 
+  // Independent per-slot materials so each piece tier renders independently
+  const helmSteelMat = steelMat.clone();
+  const helmBronzeMat = bronzeMat.clone();
+  const armorSteelMat = steelMat.clone();
+  const armorDarkMat = darkSteelMat.clone();
+  const armorChainMat = chainmailMat.clone();
+  const armorBronzeMat = bronzeMat.clone();
+  const armorCapeMat = capeMat.clone();
+  const armsSteelMat = steelMat.clone();
+  const armsDarkMat = darkSteelMat.clone();
+  const armsChainMat = chainmailMat.clone();
+  const armsBronzeMat = bronzeMat.clone();
+  const bootsSteelMat = steelMat.clone();
+  const bootsDarkMat = darkSteelMat.clone();
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    emissive: 0x000000,
+    emissiveIntensity: 0,
+    roughness: 0.24,
+    metalness: 0.88,
+  });
+  const neckMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.25,
+    roughness: 0.22,
+    metalness: 0.82,
+  });
+  const swordBladeMat = bladeMat.clone();
+  const swordGuardMat = bronzeMat.clone();
+  const shieldBodyMat = shieldFaceMat.clone();
+  const bowStaveMat = shieldWoodMat.clone();
+  const bowTrimMat = bronzeMat.clone();
+
   const slashTrailMat = createSlashShaderMaterial();
   const bashTrailMat = createThrustConeShaderMaterial();
 
@@ -136,6 +221,10 @@ export function buildCharacterRig(
     faceMat,
     hairMat,
     shortsMat,
+    starterTunicMat,
+    starterTrimMat,
+    starterTrouserMat,
+    starterBootMat,
     steelMat,
     helmTrimMat,
     darkSteelMat,
@@ -146,6 +235,26 @@ export function buildCharacterRig(
     shieldWoodMat,
     shieldFaceMat,
     bladeMat,
+    helmSteelMat,
+    helmBronzeMat,
+    armorSteelMat,
+    armorDarkMat,
+    armorChainMat,
+    armorBronzeMat,
+    armorCapeMat,
+    armsSteelMat,
+    armsDarkMat,
+    armsChainMat,
+    armsBronzeMat,
+    bootsSteelMat,
+    bootsDarkMat,
+    ringMat,
+    neckMat,
+    swordBladeMat,
+    swordGuardMat,
+    shieldBodyMat,
+    bowStaveMat,
+    bowTrimMat,
     slashTrailMat,
     bashTrailMat,
   );
@@ -158,8 +267,31 @@ export function buildCharacterRig(
     armorMeshes.push(obj);
     return obj;
   };
+  const asSlotArmor = <T extends THREE.Object3D>(
+    slot: keyof SlotMeshes,
+    obj: T,
+  ): T => {
+    armorMeshes.push(obj);
+    slotMeshes[slot].push(obj);
+    return obj;
+  };
   const asBare = <T extends THREE.Object3D>(obj: T): T => {
     bareMeshes.push(obj);
+    return obj;
+  };
+  const asBareSlot = <T extends THREE.Object3D>(
+    slot: keyof BareSlotMeshes,
+    obj: T,
+  ): T => {
+    bareMeshes.push(obj);
+    bareSlotMeshes[slot].push(obj);
+    return obj;
+  };
+  const asKings2Orn = <T extends THREE.Object3D>(
+    slot: keyof Kings2Ornaments,
+    obj: T,
+  ): T => {
+    kings2Ornaments[slot].push(obj);
     return obj;
   };
 
@@ -203,12 +335,12 @@ export function buildCharacterRig(
   pelvisMesh.receiveShadow = true;
   pelvis.add(pelvisMesh);
 
-  const beltGroup = asArmor(new THREE.Group());
+  const beltGroup = asSlotArmor('armor', new THREE.Group());
   pelvis.add(beltGroup);
 
   const mailSkirtGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.214, 0.24, 20, 1, true));
   mailSkirtGeo.scale(1.14, 1, 0.84);
-  const mailSkirt = new THREE.Mesh(mailSkirtGeo, chainmailMat);
+  const mailSkirt = new THREE.Mesh(mailSkirtGeo, armorChainMat);
   mailSkirt.position.y = 0.02;
   mailSkirt.castShadow = true;
   beltGroup.add(mailSkirt);
@@ -220,7 +352,7 @@ export function buildCharacterRig(
   beltMesh.castShadow = true;
   beltGroup.add(beltMesh);
 
-  const buckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.068, 0.068, 0.028)), steelMat);
+  const buckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.068, 0.068, 0.028)), armorSteelMat);
   buckle.position.set(0, 0.115, 0.132);
   beltGroup.add(buckle);
 
@@ -235,7 +367,7 @@ export function buildCharacterRig(
   const scabbard = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.022, 0.24, 6)), leatherMat);
   scabbard.rotation.x = Math.PI;
   scabbard.position.y = -0.1;
-  const daggerGuard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.065, 0.014, 0.02)), bronzeMat);
+  const daggerGuard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.065, 0.014, 0.02)), armorBronzeMat);
   daggerGuard.position.y = 0.02;
   const daggerGrip = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.012, 0.014, 0.07, 8)), leatherMat);
   daggerGrip.position.y = 0.06;
@@ -243,26 +375,42 @@ export function buildCharacterRig(
   beltGroup.add(daggerGroup);
 
   const tabardGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.34, 0.018));
-  const frontTabard = new THREE.Mesh(tabardGeo, capeMat);
+  const frontTabard = new THREE.Mesh(tabardGeo, armorCapeMat);
   frontTabard.position.set(0, -0.05, 0.142);
   frontTabard.rotation.x = -0.08;
   frontTabard.castShadow = true;
   beltGroup.add(frontTabard);
 
-  const backTabard = new THREE.Mesh(tabardGeo, capeMat);
+  const backTabard = new THREE.Mesh(tabardGeo, armorCapeMat);
   backTabard.position.set(0, -0.05, -0.142);
   backTabard.rotation.x = 0.08;
   beltGroup.add(backTabard);
 
+  // Normal-form starter belt + sash over trousers (when chest armor is unequipped)
+  const starterBeltGroup = asBareSlot('armor', new THREE.Group());
+  pelvis.add(starterBeltGroup);
+  const sBeltLeather = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.160, 0.164, 0.058, 18)),
+    starterBootMat,
+  );
+  sBeltLeather.scale.set(1.11, 1, 0.81);
+  sBeltLeather.position.y = 0.112;
+  const sBeltBuckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.052, 0.048, 0.024)), starterTrimMat);
+  sBeltBuckle.position.set(0, 0.112, 0.130);
+  const sTabard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.125, 0.24, 0.016)), starterTunicMat);
+  sTabard.position.set(0, -0.01, 0.138);
+  sTabard.rotation.x = -0.06;
+  starterBeltGroup.add(sBeltLeather, sBeltBuckle, sTabard);
+
   const buildTasset = (side: -1 | 1) => {
-    const tGroup = asArmor(new THREE.Group());
+    const tGroup = asSlotArmor('armor', new THREE.Group());
     tGroup.position.set(side * 0.188, 0.095, 0.01);
     pelvis.add(tGroup);
     for (let tier = 0; tier < 3; tier++) {
       const plateGeo = trackGeo(
         new THREE.CylinderGeometry(0.095 + tier * 0.008, 0.105 + tier * 0.008, 0.078, 8, 1, false, -0.65, 1.3),
       );
-      const plate = new THREE.Mesh(plateGeo, steelMat);
+      const plate = new THREE.Mesh(plateGeo, armorSteelMat);
       plate.rotation.y = side * Math.PI * 0.5;
       plate.position.set(side * 0.005 * tier, -0.045 - tier * 0.068, 0);
       plate.rotation.z = side * -0.12;
@@ -275,7 +423,7 @@ export function buildCharacterRig(
   const rightTasset = buildTasset(1);
 
   // =========================================================================
-  // WAIST & CHEST (ABDOMEN + SCULPTED STEEL BREASTPLATE + FLOWING CAPE)
+  // WAIST & CHEST (STARTER TUNIC + SCULPTED STEEL BREASTPLATE + FLOWING CAPE)
   // =========================================================================
   const waist = new THREE.Group();
   waist.position.set(0, 0.14, 0);
@@ -297,15 +445,22 @@ export function buildCharacterRig(
   abdomenMesh.castShadow = true;
   waist.add(abdomenMesh);
 
-  const abPadGeo = trackGeo(new THREE.SphereGeometry(0.034, 10, 8));
-  abPadGeo.scale(1.1, 1.35, 0.45);
-  for (let row = 0; row < 3; row++) {
-    for (const side of [-1, 1]) {
-      const pad = asBare(new THREE.Mesh(abPadGeo, skinMat));
-      pad.position.set(side * 0.038, 0.055 + row * 0.058, 0.095 + row * 0.004);
-      waist.add(pad);
-    }
-  }
+  // Redesigned starter tunic abdomen (replaces shirtless bare skin)
+  const starterWaistTunicGeo = trackGeo(
+    createLatheLimb(
+      [
+        [0.146, -0.01],
+        [0.144, 0.07],
+        [0.154, 0.15],
+        [0.166, 0.215],
+      ],
+      20,
+    ),
+  );
+  starterWaistTunicGeo.scale(1.09, 1, 0.78);
+  const starterWaistTunic = asBareSlot('armor', new THREE.Mesh(starterWaistTunicGeo, starterTunicMat));
+  starterWaistTunic.castShadow = true;
+  waist.add(starterWaistTunic);
 
   const fauldGeo = trackGeo(
     createLatheLimb(
@@ -318,7 +473,7 @@ export function buildCharacterRig(
     ),
   );
   fauldGeo.scale(1.12, 1, 0.82);
-  const fauldMesh = asArmor(new THREE.Mesh(fauldGeo, darkSteelMat));
+  const fauldMesh = asSlotArmor('armor', new THREE.Mesh(fauldGeo, armorDarkMat));
   fauldMesh.castShadow = true;
   waist.add(fauldMesh);
 
@@ -344,14 +499,39 @@ export function buildCharacterRig(
   chestMesh.castShadow = true;
   chest.add(chestMesh);
 
-  const pecGeo = trackGeo(new THREE.SphereGeometry(0.085, 14, 10));
-  pecGeo.scale(1.05, 0.85, 0.58);
-  for (const side of [-1, 1]) {
-    const pec = asBare(new THREE.Mesh(pecGeo, skinMat));
-    pec.position.set(side * 0.082, 0.145, 0.098);
-    pec.rotation.y = side * -0.18;
-    chest.add(pec);
-  }
+  // Redesigned starter adventurer knight tunic + cross strap + collar
+  const starterChestGroup = asBareSlot('armor', new THREE.Group());
+  chest.add(starterChestGroup);
+  const starterChestGeo = trackGeo(
+    createLatheLimb(
+      [
+        [0.161, -0.01],
+        [0.183, 0.09],
+        [0.201, 0.18],
+        [0.184, 0.25],
+        [0.092, 0.295],
+      ],
+      22,
+    ),
+  );
+  starterChestGeo.scale(1.14, 1, 0.77);
+  const starterChestMesh = new THREE.Mesh(starterChestGeo, starterTunicMat);
+  starterChestMesh.castShadow = true;
+  const starterCollar = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.082, 0.102, 0.048, 16)),
+    starterTrimMat,
+  );
+  starterCollar.position.set(0, 0.285, 0.004);
+  const starterCrossStrap = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.044, 0.34, 0.28)),
+    starterBootMat,
+  );
+  starterCrossStrap.position.set(0, 0.145, 0.0);
+  starterCrossStrap.rotation.z = 0.56;
+  const starterCrestGem = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.022, 0)), starterTrimMat);
+  starterCrestGem.scale.set(0.9, 1.2, 0.6);
+  starterCrestGem.position.set(0, 0.185, 0.156);
+  starterChestGroup.add(starterChestMesh, starterCollar, starterCrossStrap, starterCrestGem);
 
   const trapGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.135, 0.09, 14));
   trapGeo.scale(1.25, 1, 0.78);
@@ -359,7 +539,19 @@ export function buildCharacterRig(
   trapMesh.position.set(0, 0.285, -0.01);
   chest.add(trapMesh);
 
-  const cuirassGroup = asArmor(new THREE.Group());
+  // Sculpted 3D Necklace / Pendant Slot (visible in normal form when neck !== 'none')
+  const neckJewelryGroup = asSlotArmor('neck', new THREE.Group());
+  neckJewelryGroup.position.set(0, 0.275, 0.025);
+  chest.add(neckJewelryGroup);
+  const neckChain = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.098, 0.008, 8, 22)), neckMat);
+  neckChain.rotation.x = Math.PI * 0.44;
+  neckChain.position.set(0, 0.012, -0.01);
+  const neckPendant = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.026, 0)), neckMat);
+  neckPendant.scale.set(0.82, 1.35, 0.55);
+  neckPendant.position.set(0, -0.036, 0.118);
+  neckJewelryGroup.add(neckChain, neckPendant);
+
+  const cuirassGroup = asSlotArmor('armor', new THREE.Group());
   chest.add(cuirassGroup);
 
   const chainTorsoGeo = trackGeo(
@@ -375,7 +567,7 @@ export function buildCharacterRig(
     ),
   );
   chainTorsoGeo.scale(1.16, 1, 0.78);
-  const chainTorso = new THREE.Mesh(chainTorsoGeo, chainmailMat);
+  const chainTorso = new THREE.Mesh(chainTorsoGeo, armorChainMat);
   cuirassGroup.add(chainTorso);
 
   const plateChestGeo = trackGeo(
@@ -391,18 +583,18 @@ export function buildCharacterRig(
     ),
   );
   plateChestGeo.scale(1.15, 1, 0.84);
-  const plateChest = new THREE.Mesh(plateChestGeo, steelMat);
+  const plateChest = new THREE.Mesh(plateChestGeo, armorSteelMat);
   plateChest.castShadow = true;
   plateChest.receiveShadow = true;
   cuirassGroup.add(plateChest);
 
   const keelGeo = trackGeo(new THREE.BoxGeometry(0.024, 0.23, 0.04));
-  const keel = new THREE.Mesh(keelGeo, steelMat);
+  const keel = new THREE.Mesh(keelGeo, armorSteelMat);
   keel.position.set(0, 0.12, 0.162);
   keel.rotation.x = -0.15;
   cuirassGroup.add(keel);
 
-  const gorget = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.086, 0.105, 0.055, 16)), steelMat);
+  const gorget = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.086, 0.105, 0.055, 16)), armorSteelMat);
   gorget.position.set(0, 0.295, 0.005);
   cuirassGroup.add(gorget);
 
@@ -412,22 +604,42 @@ export function buildCharacterRig(
     strap.rotation.z = side * -0.18;
     cuirassGroup.add(strap);
 
-    const sBuckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.048, 0.032, 0.018)), bronzeMat);
+    const sBuckle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.048, 0.032, 0.018)), armorBronzeMat);
     sBuckle.position.set(side * 0.118, 0.225, 0.105);
     cuirassGroup.add(sBuckle);
   }
 
-  const capeCowl = asArmor(
-    new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.122, 0.036, 10, 20, Math.PI * 1.48)), capeMat),
+  // Kings II Armor Ornament (Golden Lion Breastplate Emblem + Collar Trim)
+  const k2ArmorLionGroup = asKings2Orn('armor', new THREE.Group());
+  k2ArmorLionGroup.position.set(0, 0.165, 0.184);
+  cuirassGroup.add(k2ArmorLionGroup);
+  const k2LionCore = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.030, 10, 8)), armorBronzeMat);
+  k2LionCore.scale.set(1.0, 1.08, 0.58);
+  k2ArmorLionGroup.add(k2LionCore);
+  for (const side of [-1, 1]) {
+    for (let f = 0; f < 3; f++) {
+      const k2Wing = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.068 - f * 0.012, 0.015, 0.012)),
+        armorBronzeMat,
+      );
+      k2Wing.position.set(side * (0.052 + f * 0.004), 0.012 - f * 0.016, -0.006);
+      k2Wing.rotation.z = side * (0.32 - f * 0.16);
+      k2ArmorLionGroup.add(k2Wing);
+    }
+  }
+
+  const capeCowl = asSlotArmor(
+    'armor',
+    new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.122, 0.036, 10, 20, Math.PI * 1.48)), armorCapeMat),
   );
   capeCowl.position.set(0, 0.278, -0.032);
   capeCowl.rotation.set(Math.PI * 0.44, 0, Math.PI * 0.76);
   chest.add(capeCowl);
 
-  const capeUpper = asArmor(new THREE.Group());
+  const capeUpper = asSlotArmor('armor', new THREE.Group());
   capeUpper.position.set(0, 0.272, -0.184);
   chest.add(capeUpper);
-  const capeUpMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.42, 0.34, 4, 2)), capeMat);
+  const capeUpMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.42, 0.34, 4, 2)), armorCapeMat);
   capeUpMesh.position.set(0, -0.17, -0.01);
   capeUpMesh.castShadow = true;
   capeUpper.add(capeUpMesh);
@@ -435,7 +647,7 @@ export function buildCharacterRig(
   const capeMid = new THREE.Group();
   capeMid.position.set(0, -0.34, -0.01);
   capeUpper.add(capeMid);
-  const capeMidMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.50, 0.36, 4, 2)), capeMat);
+  const capeMidMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.50, 0.36, 4, 2)), armorCapeMat);
   capeMidMesh.position.set(0, -0.18, 0);
   capeMidMesh.castShadow = true;
   capeMid.add(capeMidMesh);
@@ -443,7 +655,7 @@ export function buildCharacterRig(
   const capeLower = new THREE.Group();
   capeLower.position.set(0, -0.36, 0);
   capeMid.add(capeLower);
-  const capeLowMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.58, 0.34, 4, 2)), capeMat);
+  const capeLowMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.58, 0.34, 4, 2)), armorCapeMat);
   capeLowMesh.position.set(0, -0.17, 0);
   capeLowMesh.castShadow = true;
   capeLower.add(capeLowMesh);
@@ -535,14 +747,14 @@ export function buildCharacterRig(
   const earGeo = trackGeo(new THREE.SphereGeometry(0.021, 12, 10));
   earGeo.scale(0.42, 1.12, 0.68);
   for (const side of [-1, 1]) {
-    const ear = asBare(new THREE.Mesh(earGeo, skinMat));
+    const ear = asBareSlot('helm', new THREE.Mesh(earGeo, skinMat));
     ear.position.set(side * 0.092, 0.098, -0.006);
     head.add(ear);
   }
 
   const hairCapGeo = trackGeo(new THREE.SphereGeometry(0.116, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56));
   hairCapGeo.scale(0.9, 1.07, 0.99);
-  const hairCap = asBare(new THREE.Mesh(hairCapGeo, hairMat));
+  const hairCap = asBareSlot('helm', new THREE.Mesh(hairCapGeo, hairMat));
   hairCap.position.set(0, 0.112, -0.008);
   hairCap.rotation.x = -0.22;
   head.add(hairCap);
@@ -550,14 +762,14 @@ export function buildCharacterRig(
   const tuftGeo = trackGeo(new THREE.CapsuleGeometry(0.020, 0.088, 6, 10));
   tuftGeo.rotateZ(Math.PI * 0.5);
   tuftGeo.scale(1.0, 0.78, 1.15);
-  const tuft = asBare(new THREE.Mesh(tuftGeo, hairMat));
+  const tuft = asBareSlot('helm', new THREE.Mesh(tuftGeo, hairMat));
   tuft.position.set(0.004, 0.194, 0.058);
   tuft.rotation.set(0.26, 0.08, -0.06);
   head.add(tuft);
 
   const lockGeo = trackGeo(new THREE.CapsuleGeometry(0.0095, 0.036, 4, 8));
   for (let li = 0; li < 5; li++) {
-    const lock = new THREE.Mesh(lockGeo, hairMat);
+    const lock = asBareSlot('helm', new THREE.Mesh(lockGeo, hairMat));
     const lx = -0.044 + li * 0.022;
     const archY = 0.156 - Math.abs(lx) * 0.14;
     const archZ = 0.092 - Math.abs(lx) * 0.28;
@@ -568,13 +780,13 @@ export function buildCharacterRig(
   const sideburnGeo = trackGeo(new THREE.CapsuleGeometry(0.0095, 0.044, 4, 8));
   sideburnGeo.scale(0.75, 1.0, 1.25);
   for (const side of [-1, 1]) {
-    const sb = new THREE.Mesh(sideburnGeo, hairMat);
+    const sb = asBareSlot('helm', new THREE.Mesh(sideburnGeo, hairMat));
     sb.position.set(side * 0.079, 0.106, 0.036);
     sb.rotation.set(0.12, side * 0.26, side * 0.08);
     head.add(sb);
   }
 
-  const helmetGroup = asArmor(new THREE.Group());
+  const helmetGroup = asSlotArmor('helm', new THREE.Group());
   head.add(helmetGroup);
 
   const helmDomeGeo = trackGeo(
@@ -588,7 +800,7 @@ export function buildCharacterRig(
   helmetGroup.add(helmDome);
 
   const crestGeo = trackGeo(new THREE.TorusGeometry(0.118, 0.018, 8, 22, Math.PI * 0.92));
-  const crest = new THREE.Mesh(crestGeo, steelMat);
+  const crest = new THREE.Mesh(crestGeo, helmSteelMat);
   crest.rotation.y = Math.PI * 0.5;
   crest.rotation.z = -0.08;
   crest.position.set(0, 0.135, -0.008);
@@ -622,6 +834,24 @@ export function buildCharacterRig(
   helmNeckGuard.position.set(0, 0.055, -0.016);
   helmetGroup.add(helmNeckGuard);
 
+  // Kings II Helm Crown Fins + Forehead Jewel
+  for (const side of [-1, 1]) {
+    const k2HelmWing = asKings2Orn(
+      'helm',
+      new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.012, 0.14, 0.042)), helmBronzeMat),
+    );
+    k2HelmWing.position.set(side * 0.118, 0.185, -0.015);
+    k2HelmWing.rotation.set(-0.28, side * -0.22, side * -0.34);
+    helmetGroup.add(k2HelmWing);
+  }
+  const k2HelmJewel = asKings2Orn(
+    'helm',
+    new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.020, 0)), helmBronzeMat),
+  );
+  k2HelmJewel.scale.set(0.85, 1.3, 0.6);
+  k2HelmJewel.position.set(0, 0.165, 0.128);
+  helmetGroup.add(k2HelmJewel);
+
   // =========================================================================
   // ARTICULATED ARMS + PAULDRONS + VAMBRACES + GAUNTLETS
   // =========================================================================
@@ -636,10 +866,20 @@ export function buildCharacterRig(
     deltoid.castShadow = true;
     shoulder.add(deltoid);
 
-    const pauldronGroup = asArmor(new THREE.Group());
+    // Starter tunic rolled shoulder & short sleeve (shown when arms armor unequipped)
+    const starterSleeveGroup = asBareSlot('arms', new THREE.Group());
+    shoulder.add(starterSleeveGroup);
+    const sSleeveShoulder = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.072, 14, 12)), starterTunicMat);
+    const sSleeveUpper = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.061, 0.056, 0.15, 14)), starterTunicMat);
+    sSleeveUpper.position.y = -0.095;
+    const sSleeveCuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.060, 0.060, 0.022, 14)), starterTrimMat);
+    sSleeveCuff.position.y = -0.165;
+    starterSleeveGroup.add(sSleeveShoulder, sSleeveUpper, sSleeveCuff);
+
+    const pauldronGroup = asSlotArmor('arms', new THREE.Group());
     shoulder.add(pauldronGroup);
 
-    const mailShoulder = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.074, 14, 12)), chainmailMat);
+    const mailShoulder = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.074, 14, 12)), armsChainMat);
     pauldronGroup.add(mailShoulder);
 
     for (let tier = 0; tier < 3; tier++) {
@@ -647,13 +887,29 @@ export function buildCharacterRig(
       const pGeo = trackGeo(
         new THREE.SphereGeometry(pRadius, 14, 10, 0, Math.PI, 0, Math.PI * 0.58),
       );
-      const pPlate = new THREE.Mesh(pGeo, steelMat);
+      const pPlate = new THREE.Mesh(pGeo, armsSteelMat);
       pPlate.rotation.z = side * (-0.35 - tier * 0.18);
       pPlate.rotation.y = side === 1 ? 0 : Math.PI;
       pPlate.position.set(side * (0.012 + tier * 0.005), 0.015 - tier * 0.042, 0);
       pPlate.castShadow = true;
       pauldronGroup.add(pPlate);
     }
+
+    // Kings II Pauldron Gold Wing Fin + Shoulder Crest
+    const k2PauldronFin = asKings2Orn(
+      'arms',
+      new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.016, 0.13, 0.048)), armsBronzeMat),
+    );
+    k2PauldronFin.position.set(side * 0.065, 0.082, 0);
+    k2PauldronFin.rotation.z = side * -0.42;
+    pauldronGroup.add(k2PauldronFin);
+
+    const k2PauldronGem = asKings2Orn(
+      'arms',
+      new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.020, 0)), armsBronzeMat),
+    );
+    k2PauldronGem.position.set(side * 0.094, -0.024, 0.018);
+    pauldronGroup.add(k2PauldronGem);
 
     const upperArmGeo = trackGeo(
       createLatheLimb(
@@ -670,14 +926,16 @@ export function buildCharacterRig(
     upperArm.castShadow = true;
     shoulder.add(upperArm);
 
-    const rerebrace = asArmor(
-      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.062, 0.054, 0.14, 14)), darkSteelMat),
+    const rerebrace = asSlotArmor(
+      'arms',
+      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.062, 0.054, 0.14, 14)), armsDarkMat),
     );
     rerebrace.position.y = -0.165;
     rerebrace.castShadow = true;
     shoulder.add(rerebrace);
 
-    const upperStrap = asArmor(
+    const upperStrap = asSlotArmor(
+      'arms',
       new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.064, 0.064, 0.022, 14)), leatherMat),
     );
     upperStrap.position.y = -0.205;
@@ -690,13 +948,15 @@ export function buildCharacterRig(
     const elbowBridge = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.048, 14, 12)), jointMat);
     elbow.add(elbowBridge);
 
-    const mailElbow = asArmor(
-      new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.052, 12, 10)), chainmailMat),
+    const mailElbow = asSlotArmor(
+      'arms',
+      new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.052, 12, 10)), armsChainMat),
     );
     elbow.add(mailElbow);
 
-    const couter = asArmor(
-      new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.054, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6)), steelMat),
+    const couter = asSlotArmor(
+      'arms',
+      new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.054, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6)), armsSteelMat),
     );
     couter.rotation.x = -Math.PI * 0.55;
     couter.position.z = -0.018;
@@ -718,15 +978,31 @@ export function buildCharacterRig(
     forearm.castShadow = true;
     elbow.add(forearm);
 
-    const vambrace = asArmor(
-      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.053, 0.042, 0.21, 14)), steelMat),
+    const starterBracer = asBareSlot(
+      'arms',
+      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.046, 0.040, 0.11, 12)), starterBootMat),
+    );
+    starterBracer.position.y = -0.19;
+    elbow.add(starterBracer);
+
+    const vambrace = asSlotArmor(
+      'arms',
+      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.053, 0.042, 0.21, 14)), armsSteelMat),
     );
     vambrace.position.y = -0.135;
     vambrace.castShadow = true;
     elbow.add(vambrace);
 
+    const k2VamWing = asKings2Orn(
+      'arms',
+      new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.014, 0.12, 0.042)), armsBronzeMat),
+    );
+    k2VamWing.position.set(side * 0.046, -0.135, 0.005);
+    elbow.add(k2VamWing);
+
     for (const sy of [-0.075, -0.185]) {
-      const vStrap = asArmor(
+      const vStrap = asSlotArmor(
+        'arms',
         new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.055, 0.053, 0.02, 14)), leatherMat),
       );
       vStrap.position.y = sy;
@@ -745,14 +1021,16 @@ export function buildCharacterRig(
     palm.castShadow = true;
     wrist.add(palm);
 
-    const gauntletCuff = asArmor(
+    const gauntletCuff = asSlotArmor(
+      'arms',
       new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.044, 0.086, 0.084)), leatherMat),
     );
     gauntletCuff.position.set(0, -0.044, 0.004);
     wrist.add(gauntletCuff);
 
-    const knucklePlate = asArmor(
-      new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.016, 0.068, 0.084)), steelMat),
+    const knucklePlate = asSlotArmor(
+      'arms',
+      new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.016, 0.068, 0.084)), armsSteelMat),
     );
     knucklePlate.position.set(side * 0.018, -0.044, 0.004);
     wrist.add(knucklePlate);
@@ -770,10 +1048,22 @@ export function buildCharacterRig(
       finger.position.set(0, -0.03 * lenScale, zOff);
       fingers.add(finger);
 
-      const armorFinger = asArmor(new THREE.Mesh(fingerGeo, darkSteelMat));
+      const armorFinger = asSlotArmor('arms', new THREE.Mesh(fingerGeo, armsDarkMat));
       armorFinger.scale.set(1.18, lenScale * 0.95, 1.18);
       armorFinger.position.set(side * 0.003, -0.028 * lenScale, zOff);
       fingers.add(armorFinger);
+    }
+
+    // Sculpted 3D Ring on right hand (ring finger)
+    if (side === 1) {
+      const ringGroup = asSlotArmor('ring', new THREE.Group());
+      ringGroup.position.set(0.003, -0.022, (2 - 1.5) * 0.0175);
+      const ringBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.0135, 0.004, 6, 14)), ringMat);
+      ringBand.rotation.x = Math.PI * 0.5;
+      const ringGem = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.0085, 0)), ringMat);
+      ringGem.position.set(0.013, 0, 0);
+      ringGroup.add(ringBand, ringGem);
+      fingers.add(ringGroup);
     }
 
     const thumb = new THREE.Group();
@@ -785,7 +1075,7 @@ export function buildCharacterRig(
     thumbMesh.rotation.x = 0.35;
     thumb.add(thumbMesh);
 
-    const armorThumb = asArmor(new THREE.Mesh(thumbGeo, leatherMat));
+    const armorThumb = asSlotArmor('arms', new THREE.Mesh(thumbGeo, leatherMat));
     armorThumb.scale.setScalar(1.15);
     armorThumb.position.copy(thumbMesh.position);
     armorThumb.rotation.copy(thumbMesh.rotation);
@@ -800,7 +1090,7 @@ export function buildCharacterRig(
   // =========================================================================
   // WEAPONS: BROADSWORD & HEATER SHIELD
   // =========================================================================
-  const swordGroup = asArmor(new THREE.Group());
+  const swordGroup = asSlotArmor('sword', new THREE.Group());
   swordGroup.position.set(-0.006, -0.058, 0.012);
   swordGroup.rotation.set(Math.PI * 0.46, 0, 0);
   rightArm.wrist.add(swordGroup);
@@ -808,21 +1098,21 @@ export function buildCharacterRig(
   const swordGrip = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.016, 0.018, 0.21, 10)), leatherMat);
   swordGroup.add(swordGrip);
 
-  const pommel = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.028, 0)), bronzeMat);
+  const pommel = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.028, 0)), swordGuardMat);
   pommel.position.y = -0.118;
   swordGroup.add(pommel);
 
-  const crossguard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.028, 0.026, 0.21)), bronzeMat);
+  const crossguard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.028, 0.026, 0.21)), swordGuardMat);
   crossguard.position.y = 0.11;
   swordGroup.add(crossguard);
   for (const qz of [-0.105, 0.105]) {
-    const quillon = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.016, 0.045, 6)), bronzeMat);
+    const quillon = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.016, 0.045, 6)), swordGuardMat);
     quillon.position.set(0, 0.12, qz);
     quillon.rotation.x = qz > 0 ? 0.65 : -0.65;
     swordGroup.add(quillon);
   }
 
-  const bladeMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.011, 0.72, 0.056)), bladeMat);
+  const bladeMain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.011, 0.72, 0.056)), swordBladeMat);
   bladeMain.position.y = 0.485;
   bladeMain.castShadow = true;
   swordGroup.add(bladeMain);
@@ -831,7 +1121,7 @@ export function buildCharacterRig(
   fuller.position.y = 0.42;
   swordGroup.add(fuller);
 
-  const bladeTip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.032, 0.16, 4)), bladeMat);
+  const bladeTip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.032, 0.16, 4)), swordBladeMat);
   bladeTip.scale.set(0.32, 1, 1.0);
   bladeTip.position.y = 0.92;
   bladeTip.castShadow = true;
@@ -859,7 +1149,7 @@ export function buildCharacterRig(
   slashLight.position.set(0, 1.35, 0.9);
   group.add(slashLight);
 
-  const shieldGroup = asArmor(new THREE.Group());
+  const shieldGroup = asSlotArmor('sword', new THREE.Group());
   shieldGroup.position.set(-0.072, -0.175, 0.025);
   shieldGroup.rotation.set(0.12, -Math.PI * 0.48, 0.08);
   leftArm.elbow.add(shieldGroup);
@@ -888,7 +1178,7 @@ export function buildCharacterRig(
       bevelSegments: 2,
     }),
   );
-  const shieldFrontFace = new THREE.Mesh(shieldFrontGeo, shieldFaceMat);
+  const shieldFrontFace = new THREE.Mesh(shieldFrontGeo, shieldBodyMat);
   shieldFrontFace.position.z = 0.022;
   shieldFrontFace.castShadow = true;
   shieldGroup.add(shieldFrontFace);
@@ -902,16 +1192,16 @@ export function buildCharacterRig(
       bevelSegments: 2,
     }),
   );
-  const shieldRim = new THREE.Mesh(bronzeRimGeo, bronzeMat);
+  const shieldRim = new THREE.Mesh(bronzeRimGeo, swordGuardMat);
   shieldRim.position.z = 0.01;
   shieldRim.scale.set(1.03, 1.02, 1);
   shieldGroup.add(shieldRim);
 
-  const crossVert = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.068, 0.56, 0.024)), bronzeMat);
+  const crossVert = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.068, 0.56, 0.024)), swordGuardMat);
   crossVert.position.set(0, -0.02, 0.042);
-  const crossHoriz = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.068, 0.024)), bronzeMat);
+  const crossHoriz = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.068, 0.024)), swordGuardMat);
   crossHoriz.position.set(0, 0.14, 0.042);
-  const bossCenter = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 12, 10)), bronzeMat);
+  const bossCenter = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 12, 10)), swordGuardMat);
   bossCenter.scale.set(1, 1, 0.55);
   bossCenter.position.set(0, 0.14, 0.052);
   shieldGroup.add(crossVert, crossHoriz, bossCenter);
@@ -938,6 +1228,7 @@ export function buildCharacterRig(
   bowGroup.position.set(0.012, -0.048, 0.004);
   bowGroup.rotation.set(Math.PI * 0.5, 0, 0);
   leftArm.wrist.add(bowGroup);
+  slotMeshes.bow.push(bowGroup);
 
   const asBaseBow = <T extends THREE.Object3D>(obj: T): T => {
     baseBowMeshes.push(obj);
@@ -954,7 +1245,7 @@ export function buildCharacterRig(
     new THREE.Vector3(0, 0.68, -0.25),
   ]);
   const bowStaveGeo = trackGeo(new THREE.TubeGeometry(bowCurve, 32, 0.018, 10, false));
-  const bowStave = asBaseBow(new THREE.Mesh(bowStaveGeo, shieldWoodMat));
+  const bowStave = asBaseBow(new THREE.Mesh(bowStaveGeo, bowStaveMat));
   bowStave.castShadow = true;
   bowGroup.add(bowStave);
 
@@ -963,10 +1254,10 @@ export function buildCharacterRig(
   bowGroup.add(bowGrip);
 
   for (const dir of [-1, 1]) {
-    const collar = asBaseBow(new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.023, 0.024, 0.06, 10)), bronzeMat));
+    const collar = asBaseBow(new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.023, 0.024, 0.06, 10)), bowTrimMat));
     collar.position.set(0, dir * 0.24, -0.01);
     collar.rotation.x = dir * 0.24;
-    const tipCap = asBaseBow(new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.022, 0.075, 8)), bronzeMat));
+    const tipCap = asBaseBow(new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.022, 0.075, 8)), bowTrimMat));
     tipCap.position.set(0, dir * 0.70, -0.265);
     tipCap.rotation.x = dir > 0 ? -0.45 : Math.PI + 0.45;
     const tipGem = asBaseBow(
@@ -999,7 +1290,7 @@ export function buildCharacterRig(
 
   const nockedArrow = new THREE.Group();
   nockedArrow.position.set(0.024, 0.02, -0.25);
-  const nShaft = asBaseBow(new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.009, 0.01, 0.76, 8)), shieldWoodMat));
+  const nShaft = asBaseBow(new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.009, 0.01, 0.76, 8)), bowStaveMat));
   nShaft.rotation.x = Math.PI * 0.5;
   nShaft.position.z = 0.38;
   const nHeadMat = new THREE.MeshStandardMaterial({
@@ -1021,10 +1312,11 @@ export function buildCharacterRig(
   quiverGroup.position.set(-0.115, 0.17, -0.205);
   quiverGroup.rotation.set(0.18, 0, -0.36);
   chest.add(quiverGroup);
+  slotMeshes.bow.push(quiverGroup);
 
   const quiverBody = asBaseBow(new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.056, 0.044, 0.44, 12)), leatherMat));
   quiverBody.castShadow = true;
-  const quiverRim = asBaseBow(new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.062, 0.058, 0.045, 12)), bronzeMat));
+  const quiverRim = asBaseBow(new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.062, 0.058, 0.045, 12)), bowTrimMat));
   quiverRim.position.y = 0.20;
   quiverGroup.add(quiverBody, quiverRim);
 
@@ -1085,8 +1377,26 @@ export function buildCharacterRig(
     thigh.castShadow = true;
     hip.add(thigh);
 
-    const cuisse = asArmor(
-      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.084, 0.066, 0.30, 14)), steelMat),
+    // Tailored dark knight trousers over upper/lower leg
+    const trouserThighGeo = trackGeo(
+      createLatheLimb(
+        [
+          [0.065, -0.415],
+          [0.074, -0.30],
+          [0.083, -0.16],
+          [0.082, -0.05],
+        ],
+        16,
+      ),
+    );
+    trouserThighGeo.scale(0.95, 1, 1.07);
+    const trouserThigh = asBareSlot('boots', new THREE.Mesh(trouserThighGeo, starterTrouserMat));
+    trouserThigh.castShadow = true;
+    hip.add(trouserThigh);
+
+    const cuisse = asSlotArmor(
+      'boots',
+      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.084, 0.066, 0.30, 14)), bootsSteelMat),
     );
     cuisse.scale.set(0.96, 1, 1.08);
     cuisse.position.y = -0.225;
@@ -1101,7 +1411,11 @@ export function buildCharacterRig(
     kneeCap.scale.set(0.95, 1.04, 1.05);
     knee.add(kneeCap);
 
-    const poleyn = asArmor(new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.072, 1)), steelMat));
+    const trouserKnee = asBareSlot('boots', new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.061, 12, 10)), starterTrouserMat));
+    trouserKnee.scale.set(0.96, 1.05, 1.06);
+    knee.add(trouserKnee);
+
+    const poleyn = asSlotArmor('boots', new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.072, 1)), bootsSteelMat));
     poleyn.scale.set(0.95, 1.15, 0.85);
     poleyn.position.set(0, 0, 0.024);
     poleyn.castShadow = true;
@@ -1124,13 +1438,30 @@ export function buildCharacterRig(
     shin.castShadow = true;
     knee.add(shin);
 
-    const greave = asArmor(
-      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.064, 0.044, 0.35, 14)), steelMat),
+    const starterBootShaft = asBareSlot(
+      'boots',
+      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.058, 0.046, 0.36, 12)), starterBootMat),
+    );
+    starterBootShaft.scale.set(0.95, 1, 1.1);
+    starterBootShaft.position.y = -0.22;
+    starterBootShaft.castShadow = true;
+    knee.add(starterBootShaft);
+
+    const greave = asSlotArmor(
+      'boots',
+      new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.064, 0.044, 0.35, 14)), bootsSteelMat),
     );
     greave.scale.set(0.94, 1, 1.12);
     greave.position.y = -0.205;
     greave.castShadow = true;
     knee.add(greave);
+
+    const k2ShinWing = asKings2Orn(
+      'boots',
+      new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.034, 0.14, 0.018)), bootsDarkMat),
+    );
+    k2ShinWing.position.set(0, -0.14, 0.066);
+    knee.add(k2ShinWing);
 
     const ankle = new THREE.Group();
     ankle.position.set(0, -0.405, 0);
@@ -1139,24 +1470,32 @@ export function buildCharacterRig(
     const ankleBall = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.042, 12, 10)), jointMat);
     ankle.add(ankleBall);
 
-    const footBare = asBare(new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.084, 0.046, 0.195)), skinMat));
-    footBare.position.set(0, -0.045, 0.052);
-    footBare.castShadow = true;
-    ankle.add(footBare);
+    // Redesigned leather adventurer boots (replaces barefoot skin boxes)
+    const starterFootGroup = asBareSlot('boots', new THREE.Group());
+    ankle.add(starterFootGroup);
+    const starterFootSole = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.092, 0.052, 0.205)), starterBootMat);
+    starterFootSole.position.set(0, -0.044, 0.054);
+    starterFootSole.castShadow = true;
+    const starterFootToe = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.046, 10, 8)), starterBootMat);
+    starterFootToe.scale.set(1.0, 0.56, 1.22);
+    starterFootToe.position.set(0, -0.050, 0.148);
+    const starterFootCuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.050, 0.052, 0.06, 12)), starterTrimMat);
+    starterFootCuff.position.y = -0.008;
+    starterFootGroup.add(starterFootSole, starterFootToe, starterFootCuff);
 
-    const sabatonGroup = asArmor(new THREE.Group());
+    const sabatonGroup = asSlotArmor('boots', new THREE.Group());
     ankle.add(sabatonGroup);
 
-    const ankleCuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.048, 0.052, 0.095, 12)), darkSteelMat);
+    const ankleCuff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.048, 0.052, 0.095, 12)), bootsDarkMat);
     ankleCuff.position.y = -0.005;
     sabatonGroup.add(ankleCuff);
 
-    const bootBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.098, 0.058, 0.21)), steelMat);
+    const bootBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.098, 0.058, 0.21)), bootsSteelMat);
     bootBody.position.set(0, -0.044, 0.056);
     bootBody.castShadow = true;
     sabatonGroup.add(bootBody);
 
-    const bootToe = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.049, 10, 8)), steelMat);
+    const bootToe = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.049, 10, 8)), bootsSteelMat);
     bootToe.scale.set(1.0, 0.58, 1.25);
     bootToe.position.set(0, -0.05, 0.155);
     sabatonGroup.add(bootToe);
@@ -2301,6 +2640,9 @@ export function buildCharacterRig(
     },
     armorMeshes,
     bareMeshes,
+    slotMeshes,
+    bareSlotMeshes,
+    kings2Ornaments,
     seraphicMeshes,
     baseSwordMeshes,
     seraphicSwordMeshes,
@@ -2311,6 +2653,36 @@ export function buildCharacterRig(
     bladeAuraMat,
     gripRingMat,
     bowStringMat,
+    armorMaterials: {
+      steelMat,
+      helmTrimMat,
+      darkSteelMat,
+      bronzeMat,
+      chainmailMat,
+      capeMat,
+      shieldFaceMat,
+      bladeMat,
+      helmSteelMat,
+      helmBronzeMat,
+      armorSteelMat,
+      armorDarkMat,
+      armorChainMat,
+      armorBronzeMat,
+      armorCapeMat,
+      armsSteelMat,
+      armsDarkMat,
+      armsChainMat,
+      armsBronzeMat,
+      bootsSteelMat,
+      bootsDarkMat,
+      ringMat,
+      neckMat,
+      swordBladeMat,
+      swordGuardMat,
+      shieldBodyMat,
+      bowStaveMat,
+      bowTrimMat,
+    },
     featherWindUniforms,
     auraParticlePhases,
     auraParticleRadii,

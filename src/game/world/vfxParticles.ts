@@ -62,6 +62,77 @@ export function buildWorldVfx(
   fireflies.frustumCulled = false;
   scene.add(fireflies);
 
+  // 7B. Subtle Rising Golden Light Motes (3421.png — soft warm sparkles drifting gently upward)
+  const goldMoteCount = 110;
+  const gmPositions = new Float32Array(goldMoteCount * 3);
+  const gmParams = new Float32Array(goldMoteCount * 4); // x: phase, y: speed, z: heightSpan, w: size
+  for (let i = 0; i < goldMoteCount; i++) {
+    const innerBias = i < 44;
+    const r = innerBias ? 1.8 + rand() * 17 : 18 + rand() * 48;
+    const ang = rand() * Math.PI * 2;
+    const x = Math.cos(ang) * r;
+    const z = Math.sin(ang) * r;
+    const y = groundHeightAt(x, z, biome) + 0.16 + rand() * 0.9;
+    gmPositions[i * 3] = x;
+    gmPositions[i * 3 + 1] = y;
+    gmPositions[i * 3 + 2] = z;
+    gmParams[i * 4] = rand();
+    gmParams[i * 4 + 1] = 0.14 + rand() * 0.12;
+    gmParams[i * 4 + 2] = 1.2 + rand() * 1.1;
+    gmParams[i * 4 + 3] = 0.85 + rand() * 0.75;
+  }
+  const gmGeo = track(new THREE.BufferGeometry());
+  gmGeo.setAttribute('position', new THREE.BufferAttribute(gmPositions, 3));
+  gmGeo.setAttribute('aParams', new THREE.BufferAttribute(gmParams, 4));
+  const gmMat = track(
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0.44 },
+        uMap: { value: textures.sparkSprite },
+        uColor: { value: new THREE.Color(0xfde047) },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute vec4 aParams;
+        uniform float uTime;
+        varying float vAlpha;
+        void main() {
+          float phase = aParams.x;
+          float speed = aParams.y;
+          float span = aParams.z;
+          float sizeMul = aParams.w;
+          float life = fract(phase + uTime * speed);
+          float swayX = sin(uTime * 1.05 + phase * 6.28318) * 0.22;
+          float swayZ = cos(uTime * 0.92 + phase * 6.28318) * 0.22;
+          vec3 pos = position + vec3(swayX, life * span, swayZ);
+          vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+          float twinkle = 0.78 + 0.22 * sin(uTime * 3.4 + phase * 18.84);
+          vAlpha = sin(life * 3.14159265) * twinkle;
+          gl_PointSize = clamp((135.0 * sizeMul) / max(1.5, -mvPos.z), 4.0, 22.0);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying float vAlpha;
+        void main() {
+          vec4 tex = texture2D(uMap, gl_PointCoord);
+          float a = tex.a * vAlpha * uOpacity;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(uColor * (0.9 + 0.35 * tex.rgb), a);
+        }
+      `,
+    }),
+  );
+  const goldMotes = new THREE.Points(gmGeo, gmMat);
+  goldMotes.frustumCulled = false;
+  scene.add(goldMotes);
+
   // 8. Combat Impact Sparks Pool + Transient PointLight
   const impactLight = new THREE.PointLight(0x7ef9ff, 0, 12.5, 2);
   impactLight.castShadow = false;
@@ -252,6 +323,7 @@ export function buildWorldVfx(
     spawnSlamShockwave,
     setAtmosphere: (mode: 'day' | 'twilight') => {
       ffMat.opacity = mode === 'day' ? 0.72 : 1.0;
+      gmMat.uniforms.uOpacity.value = mode === 'day' ? 0.42 : 0.58;
     },
     setQuality: (quality: QualityLevel, isMobile: boolean) => {
       if (quality === 'low') {
@@ -259,18 +331,23 @@ export function buildWorldVfx(
         sparkScaleFactor = 0.45;
         fireflies.visible = false;
         activeFireflyCount = 0;
+        goldMotes.visible = false;
       } else if (quality === 'medium') {
         activeMaxSparks = 76;
         sparkScaleFactor = 0.72;
         fireflies.visible = true;
         activeFireflyCount = 120;
         ffGeo.setDrawRange(0, activeFireflyCount);
+        goldMotes.visible = true;
+        gmGeo.setDrawRange(0, 52);
       } else {
         activeMaxSparks = maxSparks;
         sparkScaleFactor = 1.0;
         fireflies.visible = true;
         activeFireflyCount = isMobile ? 160 : fireflyCount;
         ffGeo.setDrawRange(0, activeFireflyCount);
+        goldMotes.visible = true;
+        gmGeo.setDrawRange(0, isMobile ? 72 : goldMoteCount);
       }
       if (sparks.length > activeMaxSparks) {
         sparks.splice(0, sparks.length - activeMaxSparks);
@@ -283,6 +360,9 @@ export function buildWorldVfx(
       }
 
       if (!freezeScenery) {
+        if (goldMotes.visible) {
+          gmMat.uniforms.uTime.value = sceneryClock;
+        }
         fireflyFrameSkip = (fireflyFrameSkip + 1) & 1;
         if (fireflies.visible && activeFireflyCount > 0 && (!isMobile || fireflyFrameSkip === 0)) {
           const posAttr = ffGeo.attributes.position as THREE.BufferAttribute;
